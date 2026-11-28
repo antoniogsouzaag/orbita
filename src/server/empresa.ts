@@ -4,7 +4,7 @@ import { proposalTasks } from "@/server/proposals";
 import { ANSWERED_TAG } from "@/lib/proposals";
 import { aiEnabled } from "@/server/ai";
 import { eventsBetween } from "@/server/calendar";
-import { crmOverview, crmUrl, type CrmTask } from "@/server/crm";
+import { crmOverview, crmUrl } from "@/server/crm";
 import { githubInbox } from "@/server/github-inbox";
 import { listGoals } from "@/server/goals";
 import { groupAgenda } from "@/server/home";
@@ -22,8 +22,9 @@ const DAY = 86_400_000;
 export async function loadEmpresaLocal() {
   const t = today();
   const now = new Date();
+  const settingsPromise = getSettings();
   const [settings, live, asksAll, activity, tasks, counts, due, projects, goals, events] = await Promise.all([
-    getSettings(),
+    settingsPromise,
     liveOps(),
     proposalTasks(),
     recentActivity(8),
@@ -32,7 +33,9 @@ export async function loadEmpresaLocal() {
     listTasks({ view: "hoje", scope: "empresa", limit: 20 }),
     listProjects(false, "empresa"),
     listGoals("ativa"),
-    eventsBetween(zonedToUtc(t), zonedToUtc(shiftDate(t, 8))),
+    settingsPromise.then(({ empresaWidgets }) => (
+      empresaWidgets.hidden.includes("agenda") ? [] : eventsBetween(zonedToUtc(t), zonedToUtc(shiftDate(t, 8)), { confirmedAppointmentsOnly: true })
+    )),
   ]);
 
   const asks = asksAll.filter((x) => x.status !== "done" && x.scope === "empresa" && !x.tags.includes(ANSWERED_TAG));
@@ -46,15 +49,14 @@ export async function loadEmpresaLocal() {
   const domains = live.domains.filter((d) => d.expiresAt || d.error).map((d) => ({ ...d, days: d.expiresAt ? Math.ceil((d.expiresAt.getTime() - now.getTime()) / DAY) : null }));
   const soon = domains.filter((d) => d.expiresAt && d.expiresAt.getTime() - now.getTime() < 45 * DAY);
   const silent = live.monitors.filter((m) => m.silent);
-  const crmMine: CrmTask[] = [];
-  const overdue = due.filter((d) => d.dueDate && d.dueDate < t);
-  const waiting = asks.length + waitingDue.length + crmMine.length;
+  const overdue = [...asks, ...waitingDue].filter((item) => item.dueDate && item.dueDate < t).length;
+  const waiting = asks.length + waitingDue.length;
 
   let subtitle: { text: string; tone?: "warning" };
   if (down.length) subtitle = { text: `⚠ Fora do ar: ${down.map((d) => d.name).join(", ")}`, tone: "warning" };
   else if (silent.length) subtitle = { text: `⚠ Monitor em silêncio: ${silent.map((m) => m.label).join(", ")}`, tone: "warning" };
   else if (snapshot.stale.length) subtitle = { text: `⚠ ${snapshot.stale.length} endereço(s) sem verificação recente`, tone: "warning" };
-  else if (waiting) subtitle = { text: `${waiting} ${waiting === 1 ? "item aguardando" : "itens aguardando"} você${overdue.length ? ` · ${overdue.length} ${overdue.length === 1 ? "atrasada" : "atrasadas"}` : ""}` };
+  else if (waiting) subtitle = { text: `${waiting} ${waiting === 1 ? "pendência interna" : "pendências internas"}${overdue ? ` · ${overdue} em atraso` : ""}` };
   else if (snapshot.current.length) subtitle = { text: `Tudo no ar · ${snapshot.current.length} endereços monitorados` };
   else subtitle = { text: `${counts.open} tarefas abertas na empresa` };
 
@@ -68,7 +70,6 @@ export async function loadEmpresaLocal() {
     asks,
     proposalReplies,
     due: waitingDue,
-    crmMine,
     crmTasksUrl: crmUrl("/tasks"),
     tasks,
     counts,

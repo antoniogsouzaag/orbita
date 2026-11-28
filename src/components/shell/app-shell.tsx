@@ -12,45 +12,46 @@ import { Kbd } from "@/components/ui/misc";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
 import { acknowledgeNotifications, type ShellNotification } from "@/lib/notifications";
+import { DEFAULT_SPACE, HOME_PATHS } from "@/lib/workspace-routes";
 import { CommandPalette } from "./command-palette";
 import { Logo } from "./logo";
-import { SETTINGS_ITEM, SHARED, SPACES, navigationHref, isActive, spaceOf, type NavItem, type Space } from "./nav";
+import { SETTINGS_ITEM, SHARED, SPACES, isActive, navigationHref, navigationSections, otherSpace, spaceOf, switchSpaceHref, type NavItem, type Space } from "./nav";
 import { QuickAdd } from "./quick-add";
 import { SpeedDial } from "./speed-dial";
 import { storePreference, useScrolled, useStoredPreference } from "./browser-state";
-import { isEditingTarget, isSidebarShortcut, isSpaceShortcut } from "./interactions";
+import { SPACE_SHORTCUT, isEditingTarget, isSidebarShortcut, isSpaceShortcut } from "./interactions";
 
 export type { ShellNotification } from "@/lib/notifications";
 
 type Ctx = { openPalette: () => void; openQuickAdd: (tab?: string) => void };
+type WorkspaceLocation = { pathname: string; space: Space; escopo: string | null };
 const ShellContext = React.createContext<Ctx>({ openPalette: () => {}, openQuickAdd: () => {} });
 export const useShell = () => React.useContext(ShellContext);
 
 /** Espaço atual (Pessoal/Empresa): vem da rota; nas telas comuns, fica o último usado. */
-function useSpace(): { space: Space; escopo: string | null } {
-  const pathname = usePathname();
+function useSpace(pathname: string): Omit<WorkspaceLocation, "pathname"> {
   const escopo = useSearchParams().get("escopo");
   const fromRoute = spaceOf(pathname, escopo);
-  const last = useStoredPreference("orbita:space", "pessoal");
+  const last = useStoredPreference("orbita:space", DEFAULT_SPACE);
   React.useEffect(() => {
     if (fromRoute) storePreference("orbita:space", fromRoute);
   }, [fromRoute]);
-  return { space: fromRoute ?? (last === "empresa" ? "empresa" : "pessoal"), escopo };
+  return { space: fromRoute ?? (last === "empresa" || last === "pessoal" ? last : DEFAULT_SPACE), escopo };
 }
 
 function SpaceSwitch({ space, className }: { space: Space; className?: string }) {
   return (
-    <div title="Alternar espaço · Shift + Tab" className={cn("grid grid-cols-2 gap-0.5 rounded-xl border border-border bg-surface-2/70 p-0.5", className)}>
+    <nav aria-label="Espaços" title={`Alternar espaço · ${SPACE_SHORTCUT}`} className={cn("grid grid-cols-2 gap-0.5 rounded-xl border border-border bg-surface-2/70 p-0.5", className)}>
       {(Object.keys(SPACES) as Space[]).map((k) => {
         const S = SPACES[k];
         const on = k === space;
         return (
-          <Link key={k} href={S.home} prefetch={true} className={cn("flex h-8 items-center justify-center gap-1.5 rounded-[10px] text-[12.5px] font-medium transition", on ? "bg-surface text-fg shadow-sm ring-1 ring-border" : "text-muted hover:text-fg")} aria-current={on ? "true" : undefined}>
+          <Link key={k} href={S.home} className={cn("flex h-8 items-center justify-center gap-1.5 rounded-[10px] text-[12.5px] font-medium transition", on ? "bg-surface text-fg shadow-sm ring-1 ring-border" : "text-muted hover:text-fg")} aria-current={on ? "true" : undefined} aria-keyshortcuts={on ? undefined : SPACE_SHORTCUT}>
             <S.icon className="size-3.5" /> {S.label}
           </Link>
         );
       })}
-    </div>
+    </nav>
   );
 }
 
@@ -72,10 +73,8 @@ function NavLink({ item, active, compact }: { item: NavItem; active: boolean; co
 }
 
 /** Capa do espaço atual atrás de tudo, desfocada (veja .app-wallpaper em globals.css). */
-function Wallpaper({ urls }: { urls: Record<Space, string> }) {
-  const { space } = useSpace();
+function Wallpaper({ url }: { url: string }) {
   const [failed, setFailed] = React.useState<string | null>(null);
-  const url = urls[space];
   return (
     <div aria-hidden className="app-wallpaper">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -101,7 +100,8 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { space } = useSpace();
+  const { space, escopo } = useSpace(pathname);
+  const location = { pathname, space, escopo };
   const sidebar = useStoredPreference("orbita:sidebar", "0") === "1";
   const setSidebar = (value: boolean) => storePreference("orbita:sidebar", value ? "1" : "0");
   const [palette, setPalette] = React.useState(false);
@@ -167,9 +167,7 @@ export function AppShell({
       const typing = isEditingTarget(e.target);
       if (isSpaceShortcut(e, typing, !!document.querySelector('[role="dialog"], [role="menu"], [data-radix-popper-content-wrapper]'))) {
         e.preventDefault();
-        const next = space === "empresa" ? "pessoal" : "empresa";
-        storePreference("orbita:space", next);
-        router.push(["/tarefas", "/projetos", "/kanban", "/metas", "/foco", "/ia"].includes(pathname) ? `${pathname}${next === "empresa" ? "?escopo=empresa" : ""}` : SPACES[next].home);
+        router.push(switchSpaceHref(pathname, otherSpace(space)));
       }
       if (isSidebarShortcut(e, typing)) {
         e.preventDefault();
@@ -192,15 +190,15 @@ export function AppShell({
   const ctx = React.useMemo<Ctx>(() => ({ openPalette: () => setPalette(true), openQuickAdd: (tab) => setQuick({ open: true, tab }) }), []);
   // Início e Empresa têm capa: o topo fica transparente sobre a foto.
   const isJournal = pathname === "/jornal";
-  const isHome = pathname === "/" || pathname === "/empresa";
+  const isHome = pathname === HOME_PATHS.pessoal || pathname === HOME_PATHS.empresa;
 
   return (
     <ShellContext.Provider value={ctx}>
       <div className={cn("app-frame min-h-dvh", sidebar && !isJournal && "sidebar-open")}>
         <GlassFilter />
-        {!isJournal && <Wallpaper urls={wallpapers} />}
+        {!isJournal && <Wallpaper url={wallpapers[space]} />}
         {!isJournal && sidebar && <button className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] lg:hidden" aria-label="Fechar navegação" onClick={toggleSidebar} />}
-        {!isJournal && <Sidebar open={sidebar} pathname={pathname} name={name} avatar={avatar} onCollapse={toggleSidebar} onNavigate={() => { if (window.matchMedia("(max-width: 1023px)").matches) setSidebar(false); }} onSearch={ctx.openPalette} onQuick={() => ctx.openQuickAdd("tarefa")} />}
+        {!isJournal && <Sidebar open={sidebar} {...location} name={name} avatar={avatar} onCollapse={toggleSidebar} onNavigate={() => { if (window.matchMedia("(max-width: 1023px)").matches) setSidebar(false); }} onSearch={ctx.openPalette} onQuick={() => ctx.openQuickAdd("tarefa")} />}
 
         {!isJournal && <header
           className={cn(
@@ -241,7 +239,7 @@ export function AppShell({
 
         <main className={cn("shell-main pb-32", !isHome && !isJournal && "shell-page pt-20")}>{children}</main>
 
-        <Dock key={`${pathname}:${space}`} pathname={pathname} hidden={sidebar && !isJournal} onQuick={(tab) => ctx.openQuickAdd(tab)} />
+        <Dock key={`${pathname}:${space}`} {...location} hidden={sidebar && !isJournal} onQuick={(tab) => ctx.openQuickAdd(tab)} />
         <CommandPalette key={`${palette}:${space}`} open={palette} onOpenChange={setPalette} onQuickAdd={ctx.openQuickAdd} scope={space} onToggleSidebar={toggleSidebar} />
         <div id="shell-overlays" />
         <QuickAdd scope={space} key={`${quick.open}:${quick.tab}:${space}`} open={quick.open} tab={quick.tab} projects={projects.filter((project) => (project.area ?? "pessoal") === space)} onOpenChange={(open) => setQuick((q) => ({ ...q, open }))} />
@@ -250,8 +248,7 @@ export function AppShell({
   );
 }
 
-function Sidebar({ open, pathname, name, avatar, onCollapse, onNavigate, onSearch, onQuick }: { open: boolean; pathname: string; name: string; avatar?: string | null; onCollapse: () => void; onNavigate: () => void; onSearch: () => void; onQuick: () => void }) {
-  const { space, escopo } = useSpace();
+function Sidebar({ open, pathname, space, escopo, name, avatar, onCollapse, onNavigate, onSearch, onQuick }: WorkspaceLocation & { open: boolean; name: string; avatar?: string | null; onCollapse: () => void; onNavigate: () => void; onSearch: () => void; onQuick: () => void }) {
   return (
     <aside id="workspace-sidebar" aria-label="Navegação principal" aria-hidden={!open} inert={!open} onClick={(event) => { if ((event.target as HTMLElement).closest("a[href]")) onNavigate(); }} className={cn("workspace-sidebar glass fixed inset-y-2 left-2 z-50 flex w-[256px] flex-col overflow-hidden rounded-[22px] border border-border shadow-soft", open && "is-open")}>
       <div className="flex items-center gap-2 px-4 pb-2 pt-4">
@@ -298,27 +295,27 @@ function Sidebar({ open, pathname, name, avatar, onCollapse, onNavigate, onSearc
   );
 }
 
-function Dock({ pathname, hidden, onQuick }: { pathname: string; hidden: boolean; onQuick: (tab: string) => void }) {
-  const { space, escopo } = useSpace();
+function Dock({ pathname, space, escopo, hidden, onQuick }: WorkspaceLocation & { hidden: boolean; onQuick: (tab: string) => void }) {
   const [dialOpen, setDialOpen] = React.useState(false);
   const items = [...SPACES[space].sections.flatMap((s) => s.items).filter((i) => i.dock), ...SHARED.filter((i) => i.dock)];
-  const other: Space = space === "pessoal" ? "empresa" : "pessoal";
-  const Other = SPACES[other];
+  const Other = SPACES[otherSpace(space)];
   return (
     <div className={cn("shell-dock pointer-events-none fixed inset-x-0 bottom-4 flex justify-center px-3", dialOpen ? "z-[60]" : "z-40", hidden && "lg:hidden")}>
-      <nav className="glass pointer-events-auto flex items-center gap-1 rounded-[22px] border border-border p-1.5 shadow-soft">
-        <Link href={Other.home} prefetch={true} title={`Ir para ${Other.label}`} aria-label={`Ir para ${Other.label}`} className="grid size-10 shrink-0 place-items-center rounded-2xl text-muted transition hover:bg-surface-2 hover:text-fg">
+      <nav aria-label="Atalhos do espaço" className="glass pointer-events-auto flex items-center gap-1 rounded-[22px] border border-border p-1.5 shadow-soft">
+        <Link href={Other.home} title={`Ir para ${Other.label} · ${SPACE_SHORTCUT}`} aria-label={`Ir para ${Other.label}`} aria-keyshortcuts={SPACE_SHORTCUT} className="grid size-10 shrink-0 place-items-center rounded-2xl text-muted transition hover:bg-surface-2 hover:text-fg">
           <Other.icon className="size-[18px]" />
         </Link>
         <div className="mx-0.5 h-6 w-px bg-border" />
         <div className="no-scrollbar flex max-w-[calc(100vw-190px)] items-center gap-0.5 overflow-x-auto">
           {items.map((i) => {
-            const active = isActive(pathname, navigationHref(i.href, space), escopo);
+            const href = navigationHref(i.href, space);
+            const active = isActive(pathname, href, escopo);
             return (
               <Link
                 key={i.href}
-                href={navigationHref(i.href, space)}
+                href={href}
                 aria-label={i.label}
+                aria-current={active ? "page" : undefined}
                 title={i.label}
                 className={cn(
                   "flex h-10 shrink-0 items-center gap-2 rounded-2xl px-3 text-[13px] font-medium transition",
@@ -332,16 +329,15 @@ function Dock({ pathname, hidden, onQuick }: { pathname: string; hidden: boolean
           })}
         </div>
         <div className="mx-1 h-6 w-px bg-border" />
-        <AllApps pathname={pathname} onOpen={() => setDialOpen(false)} />
+        <AllApps pathname={pathname} space={space} escopo={escopo} onOpen={() => setDialOpen(false)} />
         <SpeedDial open={dialOpen} onQuickAdd={onQuick} onOpenChange={setDialOpen} scope={space} />
       </nav>
     </div>
   );
 }
 
-function AllApps({ pathname, onOpen }: { pathname: string; onOpen: () => void }) {
+function AllApps({ pathname, space, escopo, onOpen }: WorkspaceLocation & { onOpen: () => void }) {
   const [open, setOpen] = React.useState(false);
-  const { space, escopo } = useSpace();
   return (
     <Popover.Root open={open} onOpenChange={(value) => { setOpen(value); if (value) onOpen(); }}>
       <Popover.Trigger className="grid size-10 place-items-center rounded-2xl text-muted hover:bg-surface-2 hover:text-fg" aria-label="Todos os módulos">
@@ -349,21 +345,26 @@ function AllApps({ pathname, onOpen }: { pathname: string; onOpen: () => void })
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content side="top" sideOffset={14} className="z-50 max-h-[70vh] w-[min(92vw,420px)] overflow-y-auto rounded-2xl border border-border-strong bg-surface p-3 shadow-soft animate-in">
-          {[...SPACES.pessoal.sections.map((s) => ({ ...s, label: `Pessoal · ${s.label}` })), ...SPACES.empresa.sections.map((s) => ({ ...s, label: `Empresa · ${s.label}` })), { label: "Geral", items: SHARED }].map((s) => (
+          {navigationSections(space).map((s) => (
             <div key={s.label} className="mb-2 last:mb-0">
               <div className="px-1 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-faint">{s.label}</div>
               <div className="grid grid-cols-3 gap-1">
-                {s.items.map((i) => (
-                  <Link
-                    key={i.href}
-                    href={navigationHref(i.href, space)}
-                    onClick={() => setOpen(false)}
-                    className={cn("flex flex-col items-center gap-1.5 rounded-xl px-2 py-2.5 text-center text-[12px] transition", isActive(pathname, navigationHref(i.href, space), escopo) ? "bg-surface-3 text-fg" : "text-muted hover:bg-surface-2 hover:text-fg")}
-                  >
-                    <i.icon className="size-5" />
-                    {i.label}
-                  </Link>
-                ))}
+                {s.items.map((i) => {
+                  const href = navigationHref(i.href, space);
+                  const active = isActive(pathname, href, escopo);
+                  return (
+                    <Link
+                      key={i.href}
+                      href={href}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setOpen(false)}
+                      className={cn("flex flex-col items-center gap-1.5 rounded-xl px-2 py-2.5 text-center text-[12px] transition", active ? "bg-surface-3 text-fg" : "text-muted hover:bg-surface-2 hover:text-fg")}
+                    >
+                      <i.icon className="size-5" />
+                      {i.label}
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           ))}

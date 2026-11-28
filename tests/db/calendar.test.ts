@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { deleteEvent, saveEvent } from "@/app/actions/calendar";
 import { getDb } from "@/db";
-import { calendars, events } from "@/db/schema";
+import { appointments, calendars, events } from "@/db/schema";
 import { eventsBetween, syncCalendar, syncStaleCalendars } from "@/server/calendar";
 
 vi.mock("@/lib/auth", () => ({ requireAuth: vi.fn(async () => {}) }));
@@ -67,5 +67,32 @@ describe("persistência da agenda", () => {
     const visible = (await eventsBetween(from, to)).map((event) => event.title);
     expect(visible).not.toContain("Agenda conectada");
     expect(visible).toContain("Evento local preservado");
+  });
+
+  it("limita a agenda da Empresa aos eventos vinculados a agendamentos confirmados", async () => {
+    const db = await getDb();
+    const from = new Date("2027-04-01T00:00:00Z");
+    const to = new Date("2027-04-02T00:00:00Z");
+    const startAt = new Date("2027-04-01T12:00:00Z");
+    const endAt = new Date("2027-04-01T12:45:00Z");
+    const [personal, confirmed, pending] = await db.insert(events).values([
+      { title: "Compromisso pessoal", startAt, endAt },
+      { title: "Reunião confirmada", startAt, endAt },
+      { title: "Reunião pendente", startAt, endAt },
+    ]).returning();
+    const contactId = crypto.randomUUID();
+    const inserted = await db.insert(appointments).values([
+      { contactId, state: "confirmed", mode: "remote", subject: confirmed.title, eventId: confirmed.id, startAt, endAt },
+      { contactId, state: "pending_approval", mode: "in_person", subject: pending.title, eventId: pending.id, startAt, endAt },
+    ]).returning();
+    try {
+      expect((await eventsBetween(from, to)).map(event => event.id)).toEqual(expect.arrayContaining([personal.id, confirmed.id, pending.id]));
+      expect(await eventsBetween(from, to, { confirmedAppointmentsOnly: true })).toEqual([
+        expect.objectContaining({ id: confirmed.id, appointmentId: inserted[0].id, editable: false }),
+      ]);
+    } finally {
+      await db.delete(appointments).where(eq(appointments.contactId, contactId));
+      await db.delete(events).where(inArray(events.id, [personal.id, confirmed.id, pending.id]));
+    }
   });
 });

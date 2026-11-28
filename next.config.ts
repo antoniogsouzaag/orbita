@@ -1,5 +1,6 @@
 import { execSync } from "node:child_process";
 import type { NextConfig } from "next";
+import { DEFAULT_SPACE, HOME_PATHS } from "./src/lib/workspace-routes";
 
 /** Commit do build: variável da plataforma (Coolify, CI) ou o git da pasta; vazio se nenhum souber. */
 function buildCommit(): string {
@@ -29,6 +30,9 @@ const nextConfig: NextConfig = {
     ],
   },
   poweredByHeader: false,
+  redirects() {
+    return [{ source: "/", destination: HOME_PATHS[DEFAULT_SPACE], permanent: false }];
+  },
   async headers() {
     const security = [
       { key: "X-Frame-Options", value: "DENY" },

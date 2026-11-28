@@ -17,6 +17,8 @@ import { syncStaleCalendars } from "@/server/calendar";
 import { commitStreak } from "@/server/github";
 import type { HomeData } from "@/server/home";
 
+export const metadata = { title: "Pessoal" };
+
 const SPAN: Partial<Record<WidgetId, string>> = { conquistas: "md:col-span-2", prioridades: "md:col-span-2", plano: "md:col-span-2", metas: "md:col-span-2 xl:col-span-1" };
 
 export default async function HomePage() {

@@ -20,14 +20,19 @@ export type EventRow = {
   appointmentId: string | null;
 };
 
-export async function eventsBetween(from: Date, to: Date): Promise<EventRow[]> {
+export async function eventsBetween(from: Date, to: Date, { confirmedAppointmentsOnly = false } = {}): Promise<EventRow[]> {
   const db = await getDb();
   const rows = await db
     .select({ e: events, appointmentId: appointments.id, c: { id: calendars.id, name: calendars.name, color: calendars.color, kind: calendars.kind, enabled: calendars.enabled } })
     .from(events)
     .leftJoin(calendars, eq(events.calendarId, calendars.id))
     .leftJoin(appointments, eq(appointments.eventId, events.id))
-    .where(and(lt(events.startAt, to), gte(events.endAt, from), or(isNull(events.calendarId), eq(calendars.enabled, true))))
+    .where(and(
+      lt(events.startAt, to),
+      gte(events.endAt, from),
+      or(isNull(events.calendarId), eq(calendars.enabled, true)),
+      confirmedAppointmentsOnly ? eq(appointments.state, "confirmed") : undefined,
+    ))
     .orderBy(asc(events.startAt));
   return rows.map(({ e, c, appointmentId }) => ({
     id: e.id,

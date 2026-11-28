@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { addDays, endOfMonth, endOfWeek, format, parseISO, startOfMonth, startOfWeek } from "date-fns";
-import { and, gte, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, lte } from "drizzle-orm";
 import { CalendarDays } from "lucide-react";
 import { headers } from "next/headers";
 import { after } from "next/server";
@@ -10,7 +10,6 @@ import { getDb } from "@/db";
 import { projects, tasks } from "@/db/schema";
 import { localDate, localTime, today, zonedToUtc } from "@/lib/dates";
 import { eventsBetween, listCalendars, syncStaleCalendars } from "@/server/calendar";
-import { eq } from "drizzle-orm";
 import { isCalendarDate, isCalendarMonth, type CalendarView } from "@/lib/calendar";
 
 export const metadata = { title: "Agenda" };
@@ -33,7 +32,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
       .select({ id: tasks.id, title: tasks.title, dueDate: tasks.dueDate, dueTime: tasks.dueTime, status: tasks.status, color: projects.color })
       .from(tasks)
       .leftJoin(projects, eq(tasks.projectId, projects.id))
-      .where(and(isNull(tasks.parentId), isNotNull(tasks.dueDate), gte(tasks.dueDate, from), lte(tasks.dueDate, to))),
+      .where(and(eq(tasks.scope, "pessoal"), isNull(tasks.parentId), isNotNull(tasks.dueDate), gte(tasks.dueDate, from), lte(tasks.dueDate, to))),
     headers(),
   ]);
   const events: AgendaEvent[] = evs.map((e) => {

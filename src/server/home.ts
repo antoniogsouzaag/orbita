@@ -45,12 +45,12 @@ export type StreakCard = {
 /** Agenda agrupada por dia (próximos compromissos), usada no Início pessoal e no da Empresa. */
 export function groupAgenda(events: Awaited<ReturnType<typeof eventsBetween>>, now: Date, t: string) {
   const upcoming = events.filter((e) => e.endAt > now);
-  const agenda = new Map<string, { label: string; items: { id: string; title: string; time: string; until: string; color: string; allDay: boolean }[] }>();
+  const agenda = new Map<string, { label: string; items: { id: string; title: string; time: string; until: string; color: string; allDay: boolean; appointmentId: string | null }[] }>();
   for (const e of upcoming) {
     const d = e.allDay ? e.startAt.toISOString().slice(0, 10) : localDate(e.startAt);
     const key = d < t ? t : d;
     if (!agenda.has(key)) agenda.set(key, { label: relativeDay(key).toUpperCase(), items: [] });
-    agenda.get(key)!.items.push({ id: e.id, title: e.title, time: e.allDay ? "Dia todo" : localTime(e.startAt), until: e.allDay ? "" : `até ${localTime(e.endAt)}`, color: e.color, allDay: e.allDay });
+    agenda.get(key)!.items.push({ id: e.id, title: e.title, time: e.allDay ? "Dia todo" : localTime(e.startAt), until: e.allDay ? "" : `até ${localTime(e.endAt)}`, color: e.color, allDay: e.allDay, appointmentId: e.appointmentId });
   }
   return [...agenda.entries()].slice(0, 5).map(([date, v]) => ({ date, ...v }));
 }

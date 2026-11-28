@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { appointments, appointmentHistory, appointmentRequests, calendars, events } from "@/db/schema";
@@ -55,7 +55,18 @@ export async function ownerAppointments(id?:string) {
   if(id) z.uuid().parse(id);
   const db=await getDb();
   const rows=await db.select().from(appointments).where(id ? eq(appointments.id,id) : undefined).orderBy(sql`CASE WHEN ${appointments.state} = 'pending_approval' THEN 0 WHEN ${appointments.state} = 'confirmed' THEN 1 ELSE 2 END`,desc(appointments.createdAt)).limit(100);
-  return Promise.all(rows.map(async a=>({...a,history:await db.select().from(appointmentHistory).where(eq(appointmentHistory.appointmentId,a.id)).orderBy(desc(appointmentHistory.version))})));
+  if (rows.length === 0) return [];
+
+  const history = await db.select().from(appointmentHistory)
+    .where(inArray(appointmentHistory.appointmentId, rows.map(({ id }) => id)))
+    .orderBy(desc(appointmentHistory.version));
+  const historyByAppointment = new Map<string, (typeof appointmentHistory.$inferSelect)[]>();
+  for (const entry of history) {
+    const entries = historyByAppointment.get(entry.appointmentId);
+    if (entries) entries.push(entry);
+    else historyByAppointment.set(entry.appointmentId, [entry]);
+  }
+  return rows.map((appointment) => ({ ...appointment, history: historyByAppointment.get(appointment.id) ?? [] }));
 }
 
 const ownerCommon = {id:z.uuid(),version:z.number().int().positive()};

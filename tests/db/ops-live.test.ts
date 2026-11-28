@@ -1,7 +1,26 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "@/db";
 import { opsEvents, opsStatus } from "@/db/schema";
-import { IngestSchema, ingest, liveOps } from "@/server/ops-live";
+import { coherence, IngestSchema, ingest, liveOps } from "@/server/ops-live";
+
+it("compara a cobertura com o horário da leitura e distingue vault indisponível", () => {
+  const generatedAt = Date.parse("2026-11-28T15:00:00Z");
+  const current = { url: "https://ATUAL.example/", name: "Atual", group: "AG LABS", priority: "P1" };
+  const stale = { ...current, url: "https://antigo.example/", name: "Antigo" };
+  const extra = { url: "https://fora.example/", name: "Fora", source: "n8n" };
+  const status = [
+    { url: "https://atual.example", name: "Atual", source: "n8n", checkedAt: new Date(generatedAt) },
+    { url: stale.url, name: stale.name, source: "n8n", checkedAt: new Date(generatedAt - 6 * 3_600_000) },
+    { ...extra, checkedAt: new Date(generatedAt - 1) },
+  ];
+  expect(coherence([current, stale], status, generatedAt)).toEqual({
+    vaultCount: 2,
+    monitoredCount: 2,
+    notMonitored: [stale],
+    notInVault: [extra],
+  });
+  expect(coherence(null, status, generatedAt)).toBeNull();
+});
 
 const run = (links: object[], extra: object = {}) => ingest(IngestSchema.parse({ source: "n8n-vps03", label: "ping my links", everyMinutes: 15, links, ...extra }));
 

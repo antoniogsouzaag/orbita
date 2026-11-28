@@ -1,4 +1,5 @@
 import { JOURNAL_GUIDE } from "./journal";
+import { HOME_PATHS } from "./workspace-routes";
 
 /** Fonte única do manual: página, Markdown HTTP e resource/ferramenta MCP. */
 export const AGENT_MANUAL_VERSION = "2026-11-15.1";
@@ -41,7 +42,7 @@ export const CORE_EQUIVALENTS: ReadonlySet<string> = new Set(["buscar", "ler_not
 
 export const SOURCE_OWNERS = [
   { area: "Jornal", source: "Rotinas e fontes citadas", rule: "Matérias recebidas com autoria e edição. Relatos não comprovam execução; indicadores continuam nas respectivas origens.", href: "/jornal" },
-  { area: "Pessoal", source: "Órbita · Pessoal", rule: "Tarefas, hábitos, treinos, foco e organização pessoal. Não entram nas listas da empresa.", href: "/" },
+  { area: "Pessoal", source: "Órbita · Pessoal", rule: "Tarefas, hábitos, treinos, foco e organização pessoal. Não entram nas listas da empresa.", href: HOME_PATHS.pessoal },
   { area: "Empresa", source: "Órbita · Empresa", rule: "Tarefas internas, projetos e pedidos de agentes. Negócio por vínculo explícito, como a tag barberias.", href: "/tarefas?escopo=empresa" },
   { area: "Comercial", source: "CRM", rule: "Contatos, leads, oportunidades e atividades comerciais permanecem no CRM. A central consulta e aponta para a origem.", href: "/tarefas?escopo=empresa" },
   { area: "Conhecimento", source: "Vault AG LABS", rule: "Estratégia, decisões aprovadas, responsáveis e inventário durável; ler a ficha antes de alterar o sistema.", href: "/vault" },
