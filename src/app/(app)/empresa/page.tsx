@@ -22,7 +22,7 @@ export default async function Page() {
   const { settings } = data;
 
   const render: Record<EmpresaWidgetId, () => React.ReactNode> = {
-    aguardando: () => <Suspense fallback={<WaitingWidget asks={data.asks} due={data.due} crmMine={data.crmMine} crmTasksUrl={data.crmTasksUrl} today={data.today} />}><WaitingCard data={data} /></Suspense>,
+    aguardando: () => <Suspense fallback={<WaitingWidget asks={data.asks} due={data.due} crmTasksUrl={data.crmTasksUrl} today={data.today} proposalReplies={data.proposalReplies} />}><WaitingCard data={data} /></Suspense>,
     operacao: () => <OperationWidget ops={data.ops} />,
     tarefas: () => <TasksWidget tasks={data.tasks} counts={data.counts} href="/tarefas?escopo=empresa" title="Operação interna · Órbita" showScope={false} />,
     crm: () => <Suspense fallback={<ProviderLoading title="Conectando ao CRM" />}><CrmCard /></Suspense>,
@@ -32,7 +32,7 @@ export default async function Page() {
     incidentes: () => <IncidentsWidget incidents={data.incidents} />,
     dominios: () => <DomainsWidget domains={data.domains} />,
     metas: () => <GoalsWidget goals={data.goals} href="/metas?escopo=empresa" />,
-    agenda: () => <AgendaWidget agenda={data.agenda} />,
+    agenda: () => <AgendaWidget agenda={data.agenda} appointments />,
   };
 
   const visible = settings.empresaWidgets.order.filter((id) => !settings.empresaWidgets.hidden.includes(id) && render[id]);
@@ -69,6 +69,5 @@ async function GithubCard() { return <GithubWidget gh={await getGithub()} />; }
 
 async function WaitingCard({ data }: { data: Awaited<ReturnType<typeof loadEmpresaLocal>> }) {
   const [crm, github] = await Promise.all([getCrm(), getGithub()]);
-  const mine = crm.configured && crm.ok ? crm.mine.filter((item) => item.prazo && item.prazo <= data.today) : [];
-  return <WaitingWidget asks={data.asks} due={data.due} crmMine={mine} crmTasksUrl={data.crmTasksUrl} today={data.today} github={github} proposalReplies={data.proposalReplies} />;
+  return <WaitingWidget asks={data.asks} due={data.due} crmTasksUrl={data.crmTasksUrl} today={data.today} crm={crm} github={github} proposalReplies={data.proposalReplies} />;
 }

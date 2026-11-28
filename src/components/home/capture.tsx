@@ -21,6 +21,7 @@ export function Capture({ projects, aiEnabled, scope = "pessoal" }: { projects: 
   const [projectId, setProjectId] = React.useState<string | null>(null);
   const [pending, start] = React.useTransition();
   const ref = React.useRef<HTMLTextAreaElement>(null);
+  const saving = React.useRef(false);
 
   React.useEffect(() => {
     const el = ref.current;
@@ -30,10 +31,11 @@ export function Capture({ projects, aiEnabled, scope = "pessoal" }: { projects: 
   }, [value]);
 
   const project = projects.find((p) => p.id === projectId);
+  const text = value.trim();
+  const canSubmit = Boolean(text) && !pending && (tab !== "ia" || aiEnabled);
 
   const submit = () => {
-    const text = value.trim();
-    if (!text) return;
+    if (!canSubmit || saving.current) return;
     if (tab === "ia") {
       // A conversa acontece na tela da ORBE, com histórico e status de execução.
       try { sessionStorage.setItem(pendingPromptKey(scope), text); } catch {}
@@ -41,19 +43,24 @@ export function Capture({ projects, aiEnabled, scope = "pessoal" }: { projects: 
       router.push(scope === "empresa" ? "/ia?escopo=empresa" : "/ia");
       return;
     }
+    saving.current = true;
     start(async () => {
       try {
-      if (tab === "tarefa") {
-        const { parsed } = await quickAddTask(text, projectId, scope);
-        const bits = [parsed.dueDate && `${relativeDay(parsed.dueDate)}${parsed.dueTime ? ` ${parsed.dueTime}` : ""}`, parsed.projectName, ...parsed.tags.map((t) => `#${t}`)].filter(Boolean);
-        toast.success(`Tarefa criada${bits.length ? ` · ${bits.join(" · ")}` : ""}`);
-      } else {
-        const [first, ...rest] = text.split("\n");
-        const id = await createNote(first.slice(0, 120), rest.join("\n"), scope);
-        toast.success("Nota criada", { action: { label: "Abrir", onClick: () => router.push(noteHref(scope, id)) } });
+        if (tab === "tarefa") {
+          const { parsed } = await quickAddTask(text, projectId, scope);
+          const bits = [parsed.dueDate && `${relativeDay(parsed.dueDate)}${parsed.dueTime ? ` ${parsed.dueTime}` : ""}`, parsed.projectName, ...parsed.tags.map((t) => `#${t}`)].filter(Boolean);
+          toast.success(`Tarefa criada${bits.length ? ` · ${bits.join(" · ")}` : ""}`);
+        } else {
+          const [first, ...rest] = text.split("\n");
+          const id = await createNote(first.slice(0, 120), rest.join("\n"), scope);
+          toast.success("Nota criada", { action: { label: "Abrir", onClick: () => router.push(noteHref(scope, id)) } });
+        }
+        setValue((current) => current === value ? "" : current);
+      } catch {
+        toast.error("Não foi possível salvar. Confira o projeto e tente novamente.");
+      } finally {
+        saving.current = false;
       }
-      setValue("");
-      } catch { toast.error("Não foi possível salvar. Confira o projeto e tente novamente."); }
     });
   };
 
@@ -73,6 +80,7 @@ export function Capture({ projects, aiEnabled, scope = "pessoal" }: { projects: 
           ] as const).map((t) => (
             <button
               key={t.id}
+              aria-pressed={tab === t.id}
               onClick={() => {
                 setTab(t.id);
                 ref.current?.focus();
@@ -89,6 +97,7 @@ export function Capture({ projects, aiEnabled, scope = "pessoal" }: { projects: 
         <div className="px-4 pt-3">
           <textarea
             ref={ref}
+            aria-label={tab === "tarefa" ? "Nova tarefa" : tab === "ia" ? "Pergunta para a ORBE" : "Nova nota"}
             rows={2}
             value={value}
             onChange={(e) => setValue(e.target.value)}
@@ -131,7 +140,7 @@ export function Capture({ projects, aiEnabled, scope = "pessoal" }: { projects: 
           </span>
           <button
             onClick={submit}
-            disabled={pending || !value.trim() || (tab === "ia" && !aiEnabled)}
+            disabled={!canSubmit}
             className="ml-auto grid size-9 place-items-center rounded-full bg-fg text-bg transition hover:opacity-90 disabled:bg-surface-3 disabled:text-faint"
             aria-label="Enviar"
           >

@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
+import { HOME_PATHS } from "@/lib/workspace-routes";
 import { listCalendars } from "./calendar";
 import { crmConfigured, crmOverview } from "./crm";
 import { githubInbox, githubInboxConfig } from "./github-inbox";
@@ -50,7 +51,7 @@ export function integrationConfiguration(): IntegrationHealthRow[] {
     row("openclaw", "OpenClaw · Pedidos ao Tom", Object.values(openclawConfiguration()).every(Boolean), "Saída para a rota /hooks/orbita do gateway do VPS-02. O diagnóstico não envia pedido; a solicitação em Agentes confirma a comunicação.", ["OPENCLAW_DISPATCH_ENABLED", "OPENCLAW_HOOK_URL", "OPENCLAW_HOOK_TOKEN"], "/agentes"),
     row("hermes", "Hermes Oracle · Pedidos", [hermesConfiguration().enabled, hermesConfiguration().endpointConfigured, hermesConfiguration().secretConfigured].every(Boolean), "Receptor dedicado configurado. Este diagnóstico não envia comandos; acompanhe recebimento e execução em Agentes.", ["HERMES_DISPATCH_ENABLED", "HERMES_WEBHOOK_URL", "HERMES_WEBHOOK_SECRET"], "/agentes"),
     row("ai", "IA · Assistente", has("OPENAI_API_KEY") || has("ANTHROPIC_API_KEY"), "Assistente com ações em tarefas, agenda, finanças e CRM, além de consulta ao vault. Este botão verifica a configuração; converse na IA para usar o assistente.", ["OPENAI_API_KEY", "OPENAI_MODEL", "ANTHROPIC_API_KEY"], "/ia"),
-    row("jev", "Jev · Decisões opcionais", has("OPENROUTER_API_KEY"), "Via OpenRouter. Seleciona uma próxima ação entre tarefas existentes, somente quando você pedir. Usa confiança mínima e preserva a ordem por regras quando houver dúvida. Não substitui o chat nem executa ações.", ["OPENROUTER_API_KEY", "OPENROUTER_JEV_MODEL"], "/"),
+    row("jev", "Jev · Decisões opcionais", has("OPENROUTER_API_KEY"), "Via OpenRouter. Seleciona uma próxima ação entre tarefas existentes, somente quando você pedir. Usa confiança mínima e preserva a ordem por regras quando houver dúvida. Não substitui o chat nem executa ações.", ["OPENROUTER_API_KEY", "OPENROUTER_JEV_MODEL"], HOME_PATHS.pessoal),
     row("postiz", "Postiz · Redes sociais", has("POSTIZ_API_URL") && has("POSTIZ_API_KEY"), "Canais e séries de métricas na página Redes sociais. A cobertura depende da versão instalada e das permissões de cada rede.", ["POSTIZ_API_URL", "POSTIZ_API_KEY"], "/redes"),
     ...BUSINESS_UNITS.map(unit => ({ ...row(`produto:${unit.id}`, unit.name, productMetricsConfigured(unit.id), "Coleta administrativa do app → CRM → Órbita. Verifique a resposta e a data do snapshot; configuração não comprova cobertura dos indicadores.", [], `/empresa/negocios/${unit.id}`), category: "Coleta dos negócios" as const })),
     row("covers", "Unsplash · Capas", has("UNSPLASH_ACCESS_KEY"), "Busca opcional de fotografias. Capas sugeridas e URLs próprias continuam disponíveis.", ["UNSPLASH_ACCESS_KEY"], "/config"),

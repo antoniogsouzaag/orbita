@@ -82,12 +82,12 @@ Para Hermes, validação de conexão e o caminho inverso (Órbita → agente), v
 
 ## Pessoal e Empresa
 
-A Órbita tem dois espaços, alternados no topo da barra lateral (ou pelo ícone à esquerda do dock):
+A Órbita abre por padrão na **Visão geral da Empresa** (`/empresa`). O **Início pessoal** (`/pessoal`) fica acessível pelo seletor na barra lateral, pelo ícone à esquerda do dock ou com `Alt+Shift+E`.
 
 | Espaço | O que tem |
 | --- | --- |
 | **Pessoal** | Início, tarefas pessoais, agenda, notas, hábitos, metas, finanças, academia, leitura, foco e revisão |
-| **Empresa** | Visão geral, tarefas da empresa, projetos, kanban, operação, automações e agentes |
+| **Empresa** | Visão geral, tarefas da empresa, projetos, metas, agendamentos Maia, kanban, operação, automações e agentes |
 
 O **Vault** é compartilhado pelos dois espaços, na seção Geral. A barra lateral flutua sobre a mesma capa, com animação e navegação móvel. CRM e GitHub carregam independentemente dos dados locais da Empresa; a navegação exibe um estado de carregamento sem travar os controles.
 
@@ -103,12 +103,13 @@ A **Visão geral da Empresa** segue o formato do Início: capa própria do Unspl
 
 | Card | O que mostra |
 | --- | --- |
-| Aguardando você | Pedidos dos agentes, tarefas da empresa vencidas ou de hoje e suas tarefas no CRM |
+| Aguardando você | Pedidos dos agentes, tarefas da empresa, tarefas no CRM e decisões do GitHub, com aviso quando a cobertura é parcial |
 | Operação agora | Endereços no ar, falhas de workflow em 24h, domínios perto de vencer e monitores |
 | Tarefas, Projetos, Metas | Só o que é da área Empresa |
 | CRM | Receita do mês, funil, oportunidades, clientes e tarefas do time (Maia, Léo, técnico) |
 | PRs e propostas | PRs abertos e issues `proposta` da `aglabs-core` (com `GITHUB_INBOX_TOKEN`) |
-| Atividade dos agentes, Incidentes e falhas, Domínios, Agenda | Histórico recente da operação |
+| Atividade dos agentes, Incidentes e falhas, Domínios | Histórico recente da operação |
+| Agendamentos Maia | Reservas confirmadas vinculadas à Maia |
 
 Cobertura e limites das consultas de automações: [observabilidade n8n](docs/n8n-observability.md).
 

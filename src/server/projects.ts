@@ -21,6 +21,15 @@ export async function listProjects(includeArchived = false, scope?: TaskScope) {
 
 export type ProjectWithCounts = Awaited<ReturnType<typeof listProjects>>[number];
 
+export async function listActiveProjectOptions() {
+  const db = await getDb();
+  return db
+    .select({ id: projects.id, name: projects.name, color: projects.color, area: projects.area })
+    .from(projects)
+    .where(eq(projects.archived, false))
+    .orderBy(asc(projects.sort), asc(projects.name));
+}
+
 export async function getProject(id: string) {
   const db = await getDb();
   const [p] = await db.select().from(projects).where(eq(projects.id, id));

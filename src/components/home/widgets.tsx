@@ -167,12 +167,13 @@ export function TasksWidget({ tasks, counts, href = "/tarefas", title = "Tarefas
 }
 
 /* ───────── Agenda ───────── */
-export function AgendaWidget({ agenda }: { agenda: HomeData["agenda"] }) {
+export function AgendaWidget({ agenda, appointments = false }: { agenda: HomeData["agenda"]; appointments?: boolean }) {
+  const href = appointments ? "/agenda/agendamentos" : "/agenda";
   return (
     <Card className="h-full">
-      <CardHeader icon={<CalendarDays />} title="Agenda" href="/agenda" hrefLabel="Calendário" />
+      <CardHeader icon={<CalendarDays />} title={appointments ? "Agendamentos Maia" : "Agenda"} href={href} hrefLabel={appointments ? "Ver todos" : "Calendário"} />
       {agenda.length === 0 ? (
-        <EmptyState icon={<CalendarDays />} title="Agenda livre" description="Nenhum compromisso nos próximos dias." />
+        <EmptyState icon={<CalendarDays />} title={appointments ? "Nenhum agendamento confirmado" : "Agenda livre"} description={appointments ? "Os próximos compromissos da Maia aparecem aqui." : "Nenhum compromisso nos próximos dias."} />
       ) : (
         <div className="space-y-3 px-5 pb-5">
           {agenda.map((d) => (
@@ -180,7 +181,7 @@ export function AgendaWidget({ agenda }: { agenda: HomeData["agenda"] }) {
               <div className="mb-1.5 text-[11px] font-semibold tracking-wider text-faint">{d.label}</div>
               <div className="space-y-2">
                 {d.items.map((e) => (
-                  <Link key={e.id} href="/agenda" className="flex gap-3 rounded-lg py-0.5 hover:opacity-80">
+                  <Link key={e.id} href={appointments && e.appointmentId ? `${href}?id=${e.appointmentId}` : href} className="flex gap-3 rounded-lg py-0.5 hover:opacity-80">
                     <span className="w-12 shrink-0 pt-0.5 text-right text-[12.5px] tabular-nums text-muted">{e.allDay ? "—" : e.time}</span>
                     <span className="w-[3px] shrink-0 rounded-full" style={{ background: e.color }} />
                     <span className="min-w-0">

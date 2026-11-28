@@ -1,6 +1,6 @@
 import { AppShell } from "@/components/shell/app-shell";
 import { requireAuth } from "@/lib/auth";
-import { listProjects } from "@/server/projects";
+import { listActiveProjectOptions } from "@/server/projects";
 import { avatarVersion, getSettings } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
@@ -12,11 +12,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   await requireAuth();
   const [settings, projects, avatarV] = await Promise.all([
     getSettings(),
-    listProjects(),
+    listActiveProjectOptions(),
     avatarVersion(),
   ]);
   return (
-    <AppShell wallpapers={{ pessoal: small(settings.cover.url), empresa: small(settings.empresaCover.url) }} name={settings.name} avatar={avatarV ? `/api/avatar?v=${avatarV}` : null} notifications={[]} projects={projects.map((p) => ({ id: p.id, name: p.name, color: p.color, area: p.area }))}>
+    <AppShell wallpapers={{ pessoal: small(settings.cover.url), empresa: small(settings.empresaCover.url) }} name={settings.name} avatar={avatarV ? `/api/avatar?v=${avatarV}` : null} notifications={[]} projects={projects}>
       {children}
     </AppShell>
   );

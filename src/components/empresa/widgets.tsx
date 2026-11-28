@@ -1,6 +1,6 @@
 import { BUSINESS_REGISTERED_DOMAINS } from "@/lib/business-models";
 import { stageLabel } from "@/lib/github-triage";
-import { awaitsOwner, type ReplyTask } from "@/lib/proposals";
+import { awaitsOwner } from "@/lib/proposals";
 import { agentSlug } from "@/lib/team";
 import { AlertTriangle, ArrowUpRight, Bot, Briefcase, CheckCircle2, CheckSquare, FolderKanban, GitPullRequest, Globe, HeartPulse, Inbox, Server, Users, XCircle } from "lucide-react";
 import Link from "next/link";
@@ -19,21 +19,45 @@ function ago(iso: string | Date) {
 }
 
 /* ───────── Aguardando você ───────── */
-export function WaitingWidget({ asks, due, crmMine, crmTasksUrl, today, github, proposalReplies = [] }: Pick<EmpresaData, "asks" | "due" | "crmMine" | "crmTasksUrl" | "today"> & { github?: EmpresaData["gh"]; proposalReplies?: ReplyTask[] }) {
+function githubCoverageNotice(github: EmpresaData["gh"]) {
+  if (!github.configured) return "Consulta não configurada.";
+  if (github.stale) return "Atualização indisponível. Exibindo a última consulta disponível.";
+  if (github.error) return github.error;
+  if (github.truncated) return "Consulta parcial. Pode haver mais itens.";
+  return null;
+}
+
+type WaitingWidgetProps = Pick<EmpresaData, "asks" | "due" | "crmTasksUrl" | "today" | "proposalReplies"> & {
+  github?: EmpresaData["gh"];
+  crm?: EmpresaData["crm"];
+};
+
+export function WaitingWidget({ asks, due, crmTasksUrl, today, github, crm, proposalReplies }: WaitingWidgetProps) {
   const decisions = github?.items.filter(item => awaitsOwner(item, proposalReplies)) ?? [];
+  const crmMine = crm?.configured && crm.ok ? crm.mine.filter(item => item.prazo && item.prazo <= today) : [];
   const total = asks.length + due.length + crmMine.length + decisions.length;
+  const githubNotice = github ? githubCoverageNotice(github) : null;
+  const crmNotice = crm && (!crm.configured ? "Consulta não configurada." : !crm.ok ? "Tarefas comerciais indisponíveis." : null);
+  const loading = !github || !crm;
+  const partial = Boolean(githubNotice || crmNotice);
+  const emptyTitle = loading ? "Consultando GitHub e CRM…" : partial ? "Nenhuma pendência confirmada" : "Nenhuma pendência nas fontes consultadas";
   return (
     <Card className="h-full">
-      <CardHeader icon={<Inbox />} title="Aguardando você" href="/propostas" hrefLabel="Responder" meta={total ? `${total} ${total === 1 ? "item" : "itens"}` : !github ? "consultando GitHub" : github.error ? "consulta parcial" : "nada pendente"} />
-      {github?.error && <p role="status" className="px-5 pb-3 text-xs text-warning">GitHub: {github.error}{github.stale ? " Exibindo a última consulta disponível." : " Decisões temporariamente indisponíveis."}</p>}
+      <CardHeader icon={<Inbox />} title="Aguardando você" href="/propostas" hrefLabel="Responder" meta={total ? `${total} ${total === 1 ? "item" : "itens"}` : undefined} />
+      {(githubNotice || crmNotice || (loading && total > 0)) && (
+        <div role="status" className="space-y-1 px-5 pb-3 text-xs">
+          {githubNotice && <p className="text-warning">GitHub: {githubNotice}</p>}
+          {crmNotice && <p className="text-warning">CRM: {crmNotice}</p>}
+          {loading && <p className="text-muted">Consultando GitHub e CRM…</p>}
+        </div>
+      )}
       {total === 0 ? (
-        <EmptyState icon={<CheckCircle2 />} title={!github ? "Conferindo decisões do GitHub…" : github.error ? "Nenhuma pendência nas fontes disponíveis" : "Nada esperando por você"} description="Pedidos dos agentes, decisões do GitHub, tarefas e pendências do CRM aparecem aqui." />
+        <EmptyState icon={loading ? <Inbox /> : partial ? <AlertTriangle /> : <CheckCircle2 />} title={emptyTitle} />
       ) : (
         <div className="space-y-4 px-5 pb-5">
           {decisions.length > 0 && <Group icon={<GitPullRequest />} label="Decisões no GitHub" count={decisions.length}>
             {decisions.slice(0, 3).map(item => <Row key={item.url} href={`/propostas?repo=${encodeURIComponent(item.repo)}&issue=${item.number}`} title={item.title} meta={`${item.repo} #${item.number}${item.blocked ? " · bloqueada" : ""}`} />)}
             <Link href="/propostas" className="block pt-2 text-xs text-accent">Responder {decisions.length} decisões ↗</Link>
-            {(github?.truncated || github?.stale) && <p className="mt-1 text-[11px] text-warning">{github.stale ? "Última consulta disponível. " : ""}{github.truncated ? "Consulta parcial; pode haver mais decisões." : ""}</p>}
           </Group>}
           {asks.length > 0 && (
             <Group icon={<Bot />} label="Pedidos dos agentes" count={asks.length}>
@@ -180,23 +204,20 @@ function CrmBody({ crm }: { crm: Extract<EmpresaData["crm"], { ok: true }> }) {
 
 /* ───────── GitHub ───────── */
 export function GithubWidget({ gh }: { gh: EmpresaData["gh"] }) {
+  const notice = githubCoverageNotice(gh);
   return (
     <Card className="h-full">
       <CardHeader icon={<GitPullRequest />} title="Evolução no GitHub" meta={gh.items.length ? String(gh.items.length) : undefined} href="/github" hrefLabel="Revisar" />
       <div className="px-3 pb-3">
-        {gh.items.length === 0 ? (
-          <p className="px-2 pb-2 text-[13px] text-muted">
-            {gh.configured ? (gh.error ? `Não consegui ler: ${gh.error}` : "Nenhum PR ou item de evolução visível ao token atual.") : "Configure o acesso ao GitHub em Integrações para acompanhar os PRs."}
-          </p>
-        ) : (
-          gh.items.slice(0, 7).map((i) => (
-            <a key={i.url} href={i.url} target="_blank" rel="noreferrer" className="block min-w-0 rounded-lg px-2 py-2.5 transition hover:bg-surface-2">
-              <span className="block break-words text-[13.5px] font-medium leading-snug">{i.title}</span>
-              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-faint"><span>{i.repo} #{i.number}</span><span>{ago(i.updatedAt)}</span><span className="rounded bg-surface-2 px-1.5 py-0.5 text-muted">{stageLabel(i)}</span></span>
-            </a>
-          ))
-        )}
-        {gh.configured && !gh.error && <p className="px-2 pt-2 text-[11px] leading-relaxed text-faint">{gh.credential === "VAULT_GITHUB_TOKEN" ? "Usando o token do Knowledge · cobertura limitada aos repositórios permitidos." : "Repositórios visíveis ao token configurado."}{gh.truncated ? " Consulta parcial." : ""}</p>}
+        {notice && <p role="status" className="px-2 pb-2 text-[13px] text-warning">{notice}{gh.stale && gh.checkedAt && ` Última resposta ${ago(gh.checkedAt)}.`}</p>}
+        {!gh.items.length && !notice && <p className="px-2 pb-2 text-[13px] text-muted">Nenhum PR ou item de evolução visível ao token atual.</p>}
+        {gh.items.slice(0, 7).map((i) => (
+          <a key={i.url} href={i.url} target="_blank" rel="noreferrer" className="block min-w-0 rounded-lg px-2 py-2.5 transition hover:bg-surface-2">
+            <span className="block break-words text-[13.5px] font-medium leading-snug">{i.title}</span>
+            <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-faint"><span>{i.repo} #{i.number}</span><span>{ago(i.updatedAt)}</span><span className="rounded bg-surface-2 px-1.5 py-0.5 text-muted">{stageLabel(i)}</span></span>
+          </a>
+        ))}
+        {gh.configured && !gh.error && <p className="px-2 pt-2 text-[11px] leading-relaxed text-faint">{gh.credential === "VAULT_GITHUB_TOKEN" ? "Usando o token do Knowledge · cobertura limitada aos repositórios permitidos." : "Repositórios visíveis ao token configurado."}</p>}
       </div>
     </Card>
   );

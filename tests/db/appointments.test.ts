@@ -104,9 +104,18 @@ it("guards assistant-created events against reservations", async () => {
 });
 
 it("lists owner review data with canonical CRM identity and versioned review history", async () => {
- const first=await maiaAppointment(request("book",{start_at:"2026-11-05T12:00:00Z",mode:"in_person",subject:"Presencial",address:"Teste"},"22222222-2222-4222-8222-222222222222"),now);
- expect(bookingService.ownerAppointments).toBeTypeOf("function");
- expect(await bookingService.ownerAppointments()).toMatchObject([{id:(first as {appointment:{id:string}}).appointment.id,contactId:contact,version:1,state:"confirmed",history:[{version:1,actor:"maia",operation:"book"}]}]);
+  const booked = await maiaAppointment(request("book", { start_at: "2026-11-05T12:00:00Z", mode: "in_person", subject: "Presencial", address: "Teste" }, "22222222-2222-4222-8222-222222222222"), now);
+  const cancelledId = (booked as { appointment: { id: string } }).appointment.id;
+  await bookingService.ownerAppointment({ id: cancelledId, version: 1, operation: "cancel" }, now);
+  const second = await maiaAppointment(request("book", { start_at: "2026-11-05T13:00:00Z", mode: "remote", subject: "Outra consulta" }, "33333333-3333-4333-8333-333333333333"), now);
+  const confirmedId = (second as { appointment: { id: string } }).appointment.id;
+
+  const rows = await bookingService.ownerAppointments();
+  expect(rows).toMatchObject([
+    { id: confirmedId, contactId: contact, version: 1, state: "confirmed", history: [{ version: 1, actor: "maia", operation: "book" }] },
+    { id: cancelledId, contactId: contact, version: 2, state: "cancelled", history: [{ version: 2, actor: "owner", operation: "cancel" }, { version: 1, actor: "maia", operation: "book" }] },
+  ]);
+  expect(await bookingService.ownerAppointments(cancelledId)).toEqual([rows[1]]);
 });
 
 it("shows one stable internal pending-review notification and removes it after rejection", async () => {
