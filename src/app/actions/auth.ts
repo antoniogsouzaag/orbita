@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { checkTotp, createSession, destroySession, passwordMatchesAny, requireAuth, securityState, updateSecurity } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
 import { generateSecret, otpauthUri, verifyTotp } from "@/lib/totp";
+import { loginDestination } from "@/lib/workspace-routes";
 
 const MAX_FAILS = 5;
 const LOCK_MS = 5 * 60_000;
@@ -25,8 +26,7 @@ export async function login(_: { error?: string } | undefined, formData: FormDat
   }
   if (s.failed || s.lockedUntil) await updateSecurity({ failed: 0, lockedUntil: 0 });
   await createSession();
-  const next = String(formData.get("next") ?? "/");
-  redirect(next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/");
+  redirect(loginDestination(String(formData.get("next") ?? "/")));
 }
 
 export async function logout() {
