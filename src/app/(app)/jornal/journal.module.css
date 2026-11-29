@@ -17,6 +17,14 @@
 .heroDescription { max-width: 480px; color: #c5ced6; font-size: 12px; line-height: 1.75; }
 .heroFooter { display: flex; align-items: center; gap: 20px; margin-top: 14px; border-top: 1px solid #ffffff25; padding-top: 10px; color: #b4c2ce; font-size: 10px; }
 .heroFooter > :first-child { color: #f4eee6; text-transform: uppercase; letter-spacing: .17em; }
+.editionGuide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.editionGuide a { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 15px 16px; background: var(--surface); transition: border-color .15s, background .15s; }
+.editionGuide a:hover, .editionGuide a[aria-current] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.editionGuide a > svg { flex-shrink: 0; color: var(--accent); }
+.editionGuide strong { display: block; color: var(--text); font-size: 13px; font-weight: 600; }
+.editionGuide small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.guideCount { margin-left: auto; padding-left: 8px; color: var(--muted); font: 400 26px/1 Georgia, serif; }
+.editionGuide a:focus-visible, .sections a:focus-visible, .readMore summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; margin-top: 20px; }
 .sectionHeading { display: flex; justify-content: space-between; align-items: end; gap: 12px; padding-bottom: 10px; }
 .kicker { color: var(--muted); text-transform: uppercase; font-size: 9px; font-weight: 600; letter-spacing: .16em; }
@@ -26,11 +34,12 @@
 .sections a[aria-current] { background: var(--surface-3); color: var(--text); }
 .sections a:hover { color: var(--accent); }
 .sections a span { opacity: .5; font-size: 9px; }
-.article { scroll-margin-top: 90px; overflow-wrap: anywhere; border-bottom: 1px solid var(--border); padding: 14px 0; }
-.featured { border-left: 2px solid var(--accent); padding-left: 12px; }
+.article { scroll-margin-top: 90px; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 12px; padding: 20px; background: var(--surface); }
+.featured { border-left: 3px solid var(--accent); }
+.radarArticle { background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
 .highlight { border-radius: 5px; padding: 3px 5px; color: #aa7a3e; background: #b99d6b15; font-size: 8px; }
-.articleTitle { max-width: 650px; margin: 8px 0; font: 400 22px/1.18 Georgia, serif; letter-spacing: -.025em; text-wrap: balance; }
-.articleSummary { font-size: 12px; line-height: 1.65; color: var(--muted); }
+.articleTitle { max-width: 650px; margin: 10px 0; font: 400 25px/1.2 Georgia, serif; letter-spacing: -.025em; text-wrap: balance; }
+.articleSummary { font-size: 13px; line-height: 1.75; color: var(--muted); }
 .takeaways { margin-top: 10px; border-left: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); padding: 3px 0 3px 15px; }
 .takeaways > p { margin-bottom: 8px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; }
 .takeaways ul { list-style-type: disc; padding-left: 13px; color: var(--muted); font-size: 12px; line-height: 1.7; }
@@ -63,6 +72,9 @@
   .heroContent { padding: 14px; }
   .hero h1 { font-size: 27px; margin: 10px 0 6px; }
   .heroDescription { font-size: 11px; line-height: 1.5; }
+  .editionGuide { grid-template-columns: 1fr; gap: 8px; margin: 12px 0; }
+  .editionGuide a { padding: 12px; }
+  .article { padding: 15px; }
   .heroFooter { flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; padding-top: 8px; font-size: 9px; }
   .eyebrow { font-size: 8px; gap: 6px; }
   .articleTitle { font-size: 21px; }

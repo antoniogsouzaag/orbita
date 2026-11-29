@@ -15,6 +15,10 @@ it("limita conteúdo, anexos de fontes e destaques sem exigir fonte externa para
   expect(journalInput.safeParse({ ...input, conteudo: "x".repeat(8001) }).success).toBe(false);
   expect(journalInput.safeParse({ ...input, pontos: Array(6).fill("Um ponto de atenção") }).success).toBe(false);
 });
+it("separa o radar aplicado do noticiário e exige fontes também no radar", () => {
+  expect(journalInput.safeParse({ ...input, secao: "radar" }).success).toBe(true);
+  expect(journalInput.safeParse({ ...input, secao: "radar", fontes: [] }).success).toBe(false);
+});
 it("o resumo tem orçamento fixo e mantém o link e HTML inteiros", () => {
   const footer = '<a href="https://orb.test/jornal?data=2026-11-01">Ler Jornal</a>';
   const brief = compactBrief(Array.from({ length: 100 }, () => "• &lt;Uma informação &amp; outra&gt;".repeat(4)), footer);
