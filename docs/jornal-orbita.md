@@ -39,7 +39,13 @@ Exemplo de **formato**, não de notícia real e não destinado a produção:
 
 Cada rotina deve gerar **outro UUID por matéria**, persistindo UUID e payload antes de enviar. Em retry/timeout, reutilizar os mesmos valores; não gerar novo UUID. A chave primária determinística combina identidade do token e UUID, protegendo inserções concorrentes entre instâncias. Outro conteúdo com o mesmo UUID é recusado. Retorno: `{id,registro_id,data,repetido,href}`. A data da edição é explícita e validada (hoje ou 30 dias anteriores); o horário de recebimento é do servidor. Correções usam outro UUID com referência à matéria anterior; não há edição ou retirada de matéria nesta versão.
 
-Seções: `ia`, `emails`, `negocios`, `operacao`, `evolucao`. Título até 180 caracteres, resumo até 500, Markdown até 8000, até cinco pontos de 240 caracteres e oito fontes HTTPS. IA exige ao menos uma fonte; fonte não comprova conferência independente do relato. URLs com credenciais ou protocolos executáveis são recusadas. Sem fetch de imagens ou páginas fornecidas no payload.
+Seções: `ia` (Notícias de IA), `radar` (Radar AG LABS), `emails`, `negocios`, `operacao`, `evolucao`. Título até 180 caracteres, resumo até 500, Markdown até 8000, até cinco pontos de 240 caracteres e oito fontes HTTPS. IA e radar exigem ao menos uma fonte; fonte não comprova conferência independente do relato. URLs com credenciais ou protocolos executáveis são recusadas. Sem fetch de imagens ou páginas fornecidas no payload.
+
+**Íris / Radar AG LABS:** a rotina existente das 9h no OpenBot entrega o radar no chat e uma matéria consolidada na seção `radar`, com data da edição, fontes, utilidade, próximos passos e limitações da coleta. A mesma remessa usa UUID e payload estáveis nos retries, guarda o recibo e confirma a leitura por ID. Uma correção editorial recebe novo UUID e referencia a matéria anterior; falha de envio não autoriza alterar o texto de um retry incerto. Não criar uma segunda agenda. A seção é distinta das notícias do Claude e as sugestões não executam melhorias nem publicações.
+
+A navegação da edição separa Notícias de IA e Radar AG LABS, com contagens, filtro por editoria e leitura dos próximos passos. Ausência de remessa não é falha da rotina. O bom dia continua às 7h, antes do radar das 9h: o link abre a edição atualizada ao longo do dia, sem novo disparo de Telegram.
+
+Ocorrências corrigidas são encerradas com evidência na Operação, preservando o histórico. O bom dia mostra somente as abertas, agrupadas por origem e workflow, com nome e data inicial; uma ocorrência nova volta a aparecer. Não há ocultação automática de falhas por idade.
 
 **Claude / pesquisa de IA:** ao terminar a rotina já autorizada, preparar síntese, links primários, limites da pesquisa e implicações como hipóteses; enviar na seção `ia`. O contrato não configura a tarefa do Claude nem comprova sua execução.
 

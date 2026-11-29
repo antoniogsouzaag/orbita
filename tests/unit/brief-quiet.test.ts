@@ -37,3 +37,14 @@ it('avisa quando o último registro não é recente mesmo se o monitor envia bat
   fixture.live.status = [{ ok: true, source: 'ping', checkedAt: new Date(fixture.live.generatedAt - 60 * 60_000) }];
   expect(await buildBrief()).toContain('1 endereço(s) sem verificação recente');
 });
+it('identifica e agrupa ocorrências abertas sem repetir as já resolvidas', async () => {
+  fixture.live.events = [
+    { kind: 'workflow_error', source: 'n8n', subject: 'Pagamentos <CRM>', detail: { workflowId: 'payments' }, resolvedAt: null, createdAt: new Date('2026-11-24T14:00:00Z') },
+    { kind: 'workflow_error', source: 'n8n', subject: 'Pagamentos <CRM>', detail: { workflowId: 'payments' }, resolvedAt: null, createdAt: new Date('2026-11-25T14:00:00Z') },
+    { kind: 'workflow_error', source: 'n8n', subject: 'Erro corrigido', detail: {}, resolvedAt: new Date(), createdAt: new Date() },
+  ];
+  const brief = await buildBrief();
+  expect(brief).toContain('Pagamentos &lt;CRM&gt; — 2 ocorrência(s) aberta(s), desde 24/11');
+  expect(brief.match(/Pagamentos/g)).toHaveLength(1);
+  expect(brief).not.toMatch(/Erro corrigido|inclui antigas/);
+});
