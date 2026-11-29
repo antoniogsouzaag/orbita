@@ -32,6 +32,14 @@ it("recusa edições futuras ou fora da janela sem gravar", async () => {
   for (const data of [shiftDate(today(), 1), shiftDate(today(), -31)]) await expect(submitJournalArticle(actor, { ...input(), data })).rejects.toThrow("últimos 30 dias");
   expect(await (await getDb()).select().from(opsEvents)).toEqual([]);
 });
+it("recebe radar com fontes, confirma o mesmo recibo e preserva a editoria no readback", async () => {
+  const radar = { ...input(), secao: "radar", titulo: "Radar AG LABS — melhorias aplicáveis" };
+  const receipt = await submitJournalArticle(actor, radar);
+  expect(await submitJournalArticle(actor, radar)).toMatchObject({ id: receipt.id, repetido: true });
+  const result = await readJournal({ id: receipt.id });
+  expect(result.modo).toBe("materia");
+  if (result.modo === "materia") expect(result.materia).toMatchObject({ secao: "radar", titulo: radar.titulo, fontes: radar.fontes });
+});
 it("matérias não competem com alertas e gráficos operacionais", async () => {
   await submitJournalArticle(actor, input());
   await (await getDb()).insert(opsEvents).values({ kind: "agente_alerta", severity: "warning", source: "fixture", subject: "Alerta real" });
