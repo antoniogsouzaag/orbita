@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, isNotNull, or } from "drizzle-orm";
 import { calendars, events, appointments } from "@/db/schema";
 import { withCalendarTransaction, type CalendarTx } from "./calendar-lock";
 async function editable(tx:CalendarTx,id:string) {
@@ -13,7 +13,7 @@ export async function saveManualEvent(id:string|null,values:typeof events.$infer
   return withCalendarTransaction(async tx=>{
     if(id) await editable(tx,id);
     const start=values.startAt.getTime()+(values.allDay?3*3600000:0), end=values.endAt.getTime()+(values.allDay?3*3600000:0);
-    const reserved=await tx.select().from(appointments).where(eq(appointments.state,"confirmed"));
+    const reserved=await tx.select().from(appointments).where(or(eq(appointments.state,"confirmed"),isNotNull(appointments.eventId)));
     if(reserved.some(a=>a.startAt.getTime()-a.travelBefore*60000<end && a.startAt.getTime()+3600000+a.travelAfter*60000>start)) throw new Error("slot_unavailable");
     if(id) await tx.update(events).set(values).where(eq(events.id,id));
     else await tx.insert(events).values(values);

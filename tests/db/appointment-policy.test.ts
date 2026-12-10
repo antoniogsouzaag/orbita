@@ -46,12 +46,13 @@ it("preserves existing owner-configured ICS redirect compatibility",async()=>{
  }finally{server.closeAllConnections();await new Promise<void>((r,j)=>server.close(e=>e?j(e):r()));}
 });
 it("preserves presencial identity and preferences through reschedule and cancel",async()=>{
- const first=await maiaAppointment(book("2026-11-05T12:00:00Z",{mode:"in_person",address:"Fixture",remote_preference:"Preferência mantida"}),now) as {appointment:Record<string,unknown>&{id:string}};
+ const first=await maiaAppointment(book("2026-11-05T12:00:00Z",{mode:"in_person",address:"Fixture, Rio Verde - GO",remote_preference:"Preferência mantida"}),now) as {appointment:Record<string,unknown>&{id:string}};
  const rescheduled=await maiaAppointment(req("reschedule",{appointment_id:first.appointment.id,start_at:"2026-11-05T13:00:00Z"},"33333333-3333-4333-8333-333333333333"),now) as {appointment:Record<string,unknown>};
- expect(rescheduled.appointment).toEqual({...first.appointment,start_at:"2026-11-05T13:00:00.000Z",end_at:"2026-11-05T13:45:00.000Z",state:"confirmed"});
+ expect(rescheduled.appointment).toEqual({...first.appointment,start_at:"2026-11-05T13:00:00.000Z",end_at:"2026-11-05T13:45:00.000Z",state:"pending_approval",reserved:true});
  const cancelled=await maiaAppointment(req("cancel",{appointment_id:first.appointment.id},"44444444-4444-4444-8444-444444444444"),now) as {appointment:Record<string,unknown>};
- expect(cancelled.appointment).toEqual({...rescheduled.appointment,state:"cancelled"});
- expect((await (await getDb()).select().from(appointments))[0]).toMatchObject({contactId:contact_id,mode:"in_person",subject:"Fixture",address:"Fixture",remotePreference:"Preferência mantida"});
+ expect(cancelled.appointment).toMatchObject({id:first.appointment.id,state:"cancelled"});
+ expect(cancelled.appointment).not.toHaveProperty("reserved");
+ expect((await (await getDb()).select().from(appointments))[0]).toMatchObject({contactId:contact_id,mode:"in_person",subject:"Fixture",address:"Fixture, Rio Verde - GO",remotePreference:"Preferência mantida"});
  await expect(maiaAppointment(req("reschedule",{appointment_id:first.appointment.id,start_at:"2026-11-05T16:00:00Z",mode:"remote"},"55555555-5555-4555-8555-555555555555"),now)).rejects.toThrow();
 });
 it("prioritizes pending owner action ahead of cancelled history",async()=>{

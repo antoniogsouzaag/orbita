@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, lt, or } from "drizzle-orm";
 import ical, { type EventInstance, type VEvent } from "node-ical";
 import { withCalendarTransaction, type CalendarTx } from "./calendar-lock";
 import { getDb } from "@/db";
@@ -20,7 +20,7 @@ export type EventRow = {
   appointmentId: string | null;
 };
 
-export async function eventsBetween(from: Date, to: Date, { confirmedAppointmentsOnly = false } = {}): Promise<EventRow[]> {
+export async function eventsBetween(from: Date, to: Date, { appointmentsOnly = false } = {}): Promise<EventRow[]> {
   const db = await getDb();
   const rows = await db
     .select({ e: events, appointmentId: appointments.id, c: { id: calendars.id, name: calendars.name, color: calendars.color, kind: calendars.kind, enabled: calendars.enabled } })
@@ -31,7 +31,7 @@ export async function eventsBetween(from: Date, to: Date, { confirmedAppointment
       lt(events.startAt, to),
       gte(events.endAt, from),
       or(isNull(events.calendarId), eq(calendars.enabled, true)),
-      confirmedAppointmentsOnly ? eq(appointments.state, "confirmed") : undefined,
+      appointmentsOnly ? isNotNull(appointments.id) : undefined,
     ))
     .orderBy(asc(events.startAt));
   return rows.map(({ e, c, appointmentId }) => ({
