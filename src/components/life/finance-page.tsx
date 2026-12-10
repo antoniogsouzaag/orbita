@@ -58,16 +58,16 @@ export function FinancePage({ ym, rows, income, expense, categories, history }: 
           className="flex flex-wrap items-center gap-2"
         >
           <Segmented value={f.kind} onChange={(kind) => setF({ ...f, kind, category: TX_CATEGORIES[kind][0] })} options={[{ value: "despesa", label: "Despesa" }, { value: "receita", label: "Receita" }]} />
-          <Input required value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Descrição" className="min-w-[160px] flex-1" />
-          <Input required inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="R$ 0,00" className="w-28" />
-          <Select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} className="w-40">{TX_CATEGORIES[f.kind].map((c) => <option key={c}>{c}</option>)}</Select>
-          <Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} className="w-40" />
+          <Input aria-label="Descrição do lançamento" required value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Descrição" className="min-w-[160px] flex-1" />
+          <Input aria-label="Valor em reais" required inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="R$ 0,00" className="w-28" />
+          <Select aria-label="Categoria do lançamento" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} className="w-40">{TX_CATEGORIES[f.kind].map((c) => <option key={c}>{c}</option>)}</Select>
+          <Input aria-label="Data do lançamento" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} className="w-40" />
           <Button variant="primary" disabled={pending}><Plus /> Lançar</Button>
         </form>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-        <Card>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <Card className="min-w-0">
           <CardHeader title="Lançamentos" meta={`${rows.length} no mês`} />
           {rows.length === 0 ? (
             <EmptyState icon={<Wallet />} title="Sem lançamentos neste mês" />
@@ -84,7 +84,7 @@ export function FinancePage({ ym, rows, income, expense, categories, history }: 
             </div>
           )}
         </Card>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card>
             <CardHeader title="Gastos por categoria" />
             {categories.length === 0 ? <p className="px-5 pb-5 text-[13px] text-muted">Sem despesas.</p> : (

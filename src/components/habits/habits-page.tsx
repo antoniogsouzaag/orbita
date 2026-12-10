@@ -38,7 +38,7 @@ export function HabitsPage({ habits }: { habits: HabitWithStats[] }) {
   return (
     <>
       <div className="mb-4 flex justify-end"><Button variant="primary" size="sm" onClick={() => { setEditing(null); setOpen(true); }}><Plus /> Novo hábito</Button></div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {habits.map((h) => {
           const done = new Set(h.logs);
           const best = bestStreak(h, done, t);
@@ -46,16 +46,16 @@ export function HabitsPage({ habits }: { habits: HabitWithStats[] }) {
           const weeks = 18;
           const start0 = shiftDate(startOfWeekISO(t), -(weeks - 1) * 7);
           return (
-            <Card key={h.id} className="p-5">
+            <Card key={h.id} className="min-w-0 p-5">
               <div className="flex items-center gap-3">
                 <CheckButton shape="square" checked={h.doneToday} color={h.color} label="Marcar hoje" onToggle={() => start(() => toggleHabit(h.id).then(() => undefined))} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{h.emoji} {h.name}</div>
-                  <div className="text-[12px] text-faint">
+                  <div className="text-[12px] text-muted">
                     {AREA_LABEL[h.area]} · {h.frequency === "weekly" ? `${h.timesPerWeek}x por semana (${h.weekDone} nesta)` : h.weekdays.length ? h.weekdays.map((d) => WEEKDAY_SHORT[d].toLowerCase()).join(", ") : "todos os dias"}
                   </div>
                 </div>
-                <button onClick={() => { setEditing(h); setOpen(true); }} className="rounded-lg p-1.5 text-faint hover:bg-surface-2 hover:text-fg" aria-label="Editar"><Pencil className="size-4" /></button>
+                <button onClick={() => { setEditing(h); setOpen(true); }} className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-fg" aria-label="Editar"><Pencil className="size-4" /></button>
               </div>
               <div className="mt-4 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl bg-surface-2 py-2"><div className="flex items-center justify-center gap-1 text-lg font-semibold tabular-nums"><Flame className="size-4 text-warning" />{h.streak.value}</div><div className="text-[11px] text-muted">atual ({h.streak.unit})</div></div>
@@ -83,7 +83,7 @@ export function HabitsPage({ habits }: { habits: HabitWithStats[] }) {
                   })}
                 </div>
               </div>
-              <div className="mt-2 flex gap-1 text-[11px] text-faint">{lastNDays(7, t).map((d) => <span key={d} className="flex-1 text-center">{WEEKDAY_SHORT[new Date(`${d}T12:00:00Z`).getUTCDay()]}</span>)}</div>
+              <div className="mt-2 flex gap-1 text-[11px] text-muted">{lastNDays(7, t).map((d) => <span key={d} className="flex-1 text-center">{WEEKDAY_SHORT[new Date(`${d}T12:00:00Z`).getUTCDay()]}</span>)}</div>
             </Card>
           );
         })}
