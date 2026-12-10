@@ -131,3 +131,14 @@ describe("CRM comercial por produto", () => {
     expect(call).not.toHaveBeenCalled();
   });
 });
+
+it('prioridades e resumo repassam testes encerrados por etapa de uso quando o CRM informa', async () => {
+  const groups = { cadastrada: 4, configurada: 15, primeira_reserva: 7, sem_registro: 1 };
+  call.mockResolvedValue({ produto: 'barberias', consultado_em: '2026-12-02T18:00:00Z', tarefas_vencidas: 0, testes_encerrados: 27, sem_proximo_passo: 29, testes_encerrados_por_ativacao: groups });
+  expect(await crmPrioritySummary({ produto: 'barberias' })).toMatchObject({ status: 'ok', data: { testes_encerrados_por_ativacao: groups } });
+  // CRM anterior à etapa de uso continua compatível.
+  call.mockResolvedValue({ produto: 'barberias', consultado_em: '2026-12-02T18:00:00Z', tarefas_vencidas: 0, testes_encerrados: 27, sem_proximo_passo: 29 });
+  expect(await crmPrioritySummary({ produto: 'barberias' })).toMatchObject({ status: 'ok', data: { testes_encerrados: 27 } });
+  call.mockResolvedValue({ ...summary, ativacao_no_produto: groups, testes_encerrados_por_ativacao: groups });
+  expect(await crmCommercialSummary({ produto: 'barberias' })).toMatchObject({ status: 'ok', data: { testes_encerrados_por_ativacao: groups } });
+});

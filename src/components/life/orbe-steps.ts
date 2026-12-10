@@ -36,6 +36,7 @@ const LABELS: Record<string, [string, string]> = {
   crm_funil_emails: ["Consultando funil de e-mails", "Consultou funil de e-mails"],
   crm_tarefas: ["Consultando tarefas do CRM", "Consultou tarefas do CRM"],
   crm_buscar_contatos: ["Buscando contatos", "Buscou contatos"],
+  crm_contas_produto: ["Listando contas do produto", "Listou contas do produto"],
   crm_contato: ["Abrindo ficha do contato", "Abriu ficha do contato"],
   crm_criar_tarefa: ["Criando tarefa no CRM", "Criou tarefa no CRM"],
   crm_concluir_tarefa: ["Concluindo tarefa no CRM", "Concluiu tarefa no CRM"],
