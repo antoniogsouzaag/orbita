@@ -15,5 +15,7 @@ it("targets the exact linked appointment with authenticated private review and c
  const id="11111111-1111-4111-8111-111111111111";
  const page=await Page({searchParams:Promise.resolve({id})});
  expect(ownerAppointments).toHaveBeenLastCalledWith(id);
- const html=renderToStaticMarkup(page);expect(html).toContain("Antonio confirma os detalhes");expect(html).not.toContain("Presencial exige aprovação");
+ const html=renderToStaticMarkup(page);
+ expect(html).toContain("Reuniões remotas entram confirmadas");
+ expect(html).toContain("Visitas em Rio Verde ficam reservadas enquanto aguardam sua aprovação");
 });
