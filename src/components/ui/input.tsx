@@ -32,10 +32,15 @@ export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLab
 }
 
 export function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+  const generatedId = React.useId();
+  const control = React.isValidElement<{ id?: string }>(children)
+    && (children.type === Input || children.type === Textarea || children.type === Select)
+    ? children : null;
+  const id = control ? control.props.id ?? generatedId : undefined;
   return (
     <div className={className}>
-      <Label>{label}</Label>
-      {children}
+      <Label htmlFor={id}>{label}</Label>
+      {control ? React.cloneElement(control, { id }) : children}
     </div>
   );
 }

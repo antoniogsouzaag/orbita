@@ -17,13 +17,13 @@ import { noteHref } from "@/lib/note-scope";
 
 type Tab = "tarefa" | "nota" | "evento" | "financas";
 
-export function QuickAdd({ open, onOpenChange, tab, projects, scope = "pessoal" }: { scope?: "pessoal" | "empresa"; open: boolean; onOpenChange: (v: boolean) => void; tab?: string; projects: { id: string; name: string; color: string }[] }) {
+export function QuickAdd({ open, onOpenChange, tab, projects, scope = "pessoal", onCloseAutoFocus }: { scope?: "pessoal" | "empresa"; open: boolean; onOpenChange: (v: boolean) => void; tab?: string; projects: { id: string; name: string; color: string }[]; onCloseAutoFocus?: (event: Event) => void }) {
   const allowed = scope === "empresa" ? ["tarefa", "nota"] : ["tarefa", "nota", "evento", "financas"];
   const [current, setCurrent] = React.useState<Tab>(allowed.includes(tab ?? "") ? tab as Tab : "tarefa");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={scope === "empresa" ? "Captura da empresa" : "Captura pessoal"} description={scope === "empresa" ? "Tarefas e notas ficam no espaço Empresa." : "Adicione sem sair do seu espaço pessoal."}>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus} title={scope === "empresa" ? "Captura da empresa" : "Captura pessoal"} description={scope === "empresa" ? "Tarefas e notas ficam no espaço Empresa." : "Adicione sem sair do seu espaço pessoal."}>
         <Segmented
           value={current}
           onChange={setCurrent}
