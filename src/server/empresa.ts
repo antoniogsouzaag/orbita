@@ -34,7 +34,7 @@ export async function loadEmpresaLocal() {
     listProjects(false, "empresa"),
     listGoals("ativa"),
     settingsPromise.then(({ empresaWidgets }) => (
-      empresaWidgets.hidden.includes("agenda") ? [] : eventsBetween(zonedToUtc(t), zonedToUtc(shiftDate(t, 8)), { confirmedAppointmentsOnly: true })
+      empresaWidgets.hidden.includes("agenda") ? [] : eventsBetween(zonedToUtc(t), zonedToUtc(shiftDate(t, 8)), { appointmentsOnly: true })
     )),
   ]);
 

@@ -28,7 +28,7 @@ it("confirmed presencial explains human details and cancels only its versioned a
  let release!:(r:Response)=>void;const fetcher=vi.fn<(url:string,options:RequestInit)=>Promise<Response>>(()=>new Promise(r=>{release=r;}));vi.stubGlobal("fetch",fetcher);
  try {
   await act(async()=>root.render(React.createElement(AppointmentReview,{items:[item],crmBase:null})));
-  expect(host.textContent).toContain("Confirmado na agenda");expect(host.textContent).toContain("Antonio confirma os detalhes pessoalmente com o cliente");
+  expect(host.textContent).toContain("Confirmado na agenda");expect(host.textContent).toContain("Combine os detalhes com o cliente");
   expect(host.textContent).not.toContain("Deslocamento aprovado");
   expect(host.querySelectorAll('input[type="number"]')).toHaveLength(0);
   const cancel=[...host.querySelectorAll("button")].find(b=>b.textContent==="Cancelar agendamento")!;
