@@ -28,7 +28,7 @@ it("books presencial as a hold in the existing calendar with a correlated immuta
  await expect(maiaAppointment(book(),now)).rejects.toThrow("slot_unavailable");
  expect((await loadNotifications("empresa")).filter(n=>n.id.startsWith("appointment-"))).toMatchObject([{href:`/agenda/agendamentos?id=${a.id}`,detail:"Visita reservada em Rio Verde. Confirme o encontro."}]);
  await expect(saveManualEvent(null,{title:"Conflict",startAt:new Date("2026-11-05T11:45:00Z"),endAt:new Date("2026-11-05T12:00:00Z")})).rejects.toThrow("slot_unavailable");
- const approved=await ownerAppointment({id:a.id,version:1,operation:"approve",travel_before:0,travel_after:0},now);
+ const approved=await ownerAppointment({id:a.id,version:1,operation:"approve",travel_before:0,travel_after:0},()=>new Date("2026-11-05T10:30:00Z"));
  expect(approved).toMatchObject({state:"confirmed",eventId:e.id,version:2});
  expect(await db.select().from(events)).toHaveLength(1);
  expect((await loadNotifications("empresa")).filter(n=>n.id.startsWith("appointment-"))).toHaveLength(0);

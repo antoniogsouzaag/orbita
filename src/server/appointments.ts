@@ -26,9 +26,9 @@ export function projectAppointment(a: Appointment) {
 }
 const HOUR = 3600000;
 const rioVerdeAddress = /\S, Rio Verde - GO$/iu;
-function legal(t: number, now: Date) {
+function legal(t: number, now: Date, minimumNotice = 2 * HOUR) {
   const d = new Date(t - 3 * HOUR);
-  return Number.isFinite(t) && t >= now.getTime() + 2 * HOUR && t <= now.getTime() + 14 * 86400000 && ![0,6].includes(d.getUTCDay()) && [8,9,10,13,14,15,16,17].includes(d.getUTCHours()) && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0;
+  return Number.isFinite(t) && t >= now.getTime() + minimumNotice && t <= now.getTime() + 14 * 86400000 && ![0,6].includes(d.getUTCDay()) && [8,9,10,13,14,15,16,17].includes(d.getUTCHours()) && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0;
 }
 export async function refreshAppointmentCalendars(tx: CalendarTx) {
   const enabled = await tx.select().from(calendars).where(and(eq(calendars.kind,"ics"),eq(calendars.enabled,true)));
@@ -83,12 +83,13 @@ export async function ownerAppointment(input:unknown, clock: Clock = () => new D
     if(a.version!==v.version) throw new AppointmentError("version_conflict");
     if (!["confirmed","pending_approval"].includes(a.state)) throw new AppointmentError("invalid_state");
     let eventId=a.eventId;
+    const minimumNotice = eventId ? 0 : 2 * HOUR;
     let state:Appointment["state"];
     let travelBefore=a.travelBefore,travelAfter=a.travelAfter;
     if(v.operation==="approve") {
       if(a.mode!=="in_person" || a.state!=="pending_approval") throw new AppointmentError("invalid_state");
       const t=a.startAt.getTime();
-      if(!legal(t,readClock(clock))) throw new AppointmentError("invalid_slot",422);
+      if(!legal(t,readClock(clock),minimumNotice)) throw new AppointmentError("invalid_slot",422);
       const from=t-v.travel_before*60000, to=t+HOUR+v.travel_after*60000;
       const day=new Date(t-3*HOUR).toISOString().slice(0,10);
       const morning=new Date(`${day}T08:00:00-03:00`).getTime();
@@ -98,7 +99,7 @@ export async function ownerAppointment(input:unknown, clock: Clock = () => new D
       if(from<morning || to>close || (from<afternoon && to>lunch)) throw new AppointmentError("invalid_buffers",422);
       await refreshAppointmentCalendars(tx);
       if(!await free(tx,new Date(from),new Date(to),a)) throw new AppointmentError("slot_unavailable");
-      if(!legal(t,readClock(clock))) throw new AppointmentError("invalid_slot",422);
+      if(!legal(t,readClock(clock),minimumNotice)) throw new AppointmentError("invalid_slot",422);
       if (!eventId) {
         const [event]=await tx.insert(events).values({title:a.subject,location:a.address,startAt:a.startAt,endAt:a.endAt}).returning();
         eventId=event.id;
@@ -108,7 +109,7 @@ export async function ownerAppointment(input:unknown, clock: Clock = () => new D
       if(v.operation==="reject" && a.state!=="pending_approval") throw new AppointmentError("invalid_state");
       state=v.operation==="reject"?"rejected":"cancelled"; eventId=null;
     }
-    if(v.operation==="approve" && !legal(a.startAt.getTime(),readClock(clock))) throw new AppointmentError("invalid_slot",422);
+    if(v.operation==="approve" && !legal(a.startAt.getTime(),readClock(clock),minimumNotice)) throw new AppointmentError("invalid_slot",422);
     const [updated]=await tx.update(appointments).set({state,eventId,travelBefore,travelAfter,version:a.version+1}).where(and(eq(appointments.id,a.id),eq(appointments.version,v.version))).returning();
     if(!updated) throw new AppointmentError("version_conflict");
     if(a.eventId && eventId===null) await tx.delete(events).where(eq(events.id,a.eventId));
