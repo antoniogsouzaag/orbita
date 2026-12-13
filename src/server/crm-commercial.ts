@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { crmCall, crmConfigured } from "./crm";
 import {
-  CRM_PIXEL_NOTE, CRM_PRODUCT_COVERAGE, crmProductKey, crmSummaryInput, crmEmailInput,
+  CRM_PIXEL_NOTE, CRM_PRODUCT_COVERAGE, crmActivationsSchema, crmProductKey, crmSummaryInput, crmEmailInput,
   crmSummarySchema, crmEmailSchema, type CrmAggregateResult, type CrmAggregateSummary, type CrmEmailFunnel,
 } from "@/lib/crm-aggregates";
 
@@ -43,10 +43,12 @@ export async function crmPrioritySummary(input: z.infer<typeof crmSummaryInput> 
   const meta = { source: 'CRM MCP · crm_prioridades', checkedAt: new Date().toISOString() };
   if (!crmConfigured()) return { ...meta, status: 'not_configured', data: null };
   try {
-    const schema = z.object({ produto: z.string().nullable(), consultado_em: z.iso.datetime(), tarefas_vencidas: z.number().int().nonnegative(), testes_encerrados: z.number().int().nonnegative(), sem_proximo_passo: z.number().int().nonnegative() });
+    const schema = z.object({ produto: z.string().nullable(), consultado_em: z.iso.datetime(), tarefas_vencidas: z.number().int().nonnegative(), testes_encerrados: z.number().int().nonnegative(), sem_proximo_passo: z.number().int().nonnegative(),
+      // Opcional: CRM anterior à etapa de uso não envia o campo.
+      testes_encerrados_por_ativacao: crmActivationsSchema.optional() });
     const data = schema.parse(await crmCall('crm_prioridades', product ? { produto: product } : {}));
     if (data.produto !== (product ?? null)) throw new Error('product mismatch');
-    return { ...meta, status: 'ok', data, coverage: 'Tarefas vencidas, encerramento de teste confirmado e oportunidades sem tarefa pendente. Uma pessoa pode ter múltiplas ações. Confira histórico e outros canais no CRM; nenhum contato ou disparo foi autorizado.' };
+    return { ...meta, status: 'ok', data, coverage: 'Tarefas vencidas, encerramento de teste confirmado e oportunidades sem tarefa pendente. Uma pessoa pode ter múltiplas ações. Testes encerrados por ativação: cadastrada (não configurou a agenda), configurada (agenda pronta, sem reserva), primeira_reserva e sem_registro (nenhum marco recebido, não prova de falta de uso); liste os nomes com crm_contas_produto. Confira histórico e outros canais no CRM; nenhum contato ou disparo foi autorizado.' };
   } catch {
     return { ...meta, status: 'unavailable', data: null, message: 'Consulta indisponível ou incompatível. Nenhuma ausência de pendências foi presumida.' };
   }

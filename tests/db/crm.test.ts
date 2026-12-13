@@ -30,6 +30,7 @@ beforeAll(async () => {
       const ok = (data: unknown) => ({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data, isError: false } });
       let out: unknown;
       if (name === "crm_resumo") out = ok(args.produto ? { ...RESUMO, produto: args.produto, contas_no_produto: { trial: 5, trial_encerrado: 1, ativo: 2, cancelado: 0 } } : RESUMO);
+      else if (name === "crm_contas_produto") out = ok({ produto: args.produto, conta: args.conta ?? null, ativacao: args.ativacao ?? null, total: 0, contatos: [] });
       else if (name === "crm_prioridades") out = ok({ produto: args.produto ?? null, consultado_em: "2026-10-27T03:00:00Z", tarefas_vencidas: 2, testes_encerrados: 0, sem_proximo_passo: 3 });
       else if (name === "crm_funil_emails") out = ok({ produto: args.produto ?? null, categoria: args.categoria ?? null, dias: args.dias, desde: "2026-09-24T03:00:00.000Z", total: { enviados: 4, entregues: 2, taxa_abertura: 50, respostas: 0 } });
       else if (name === "crm_tarefas" && args.responsavel === "antonio") out = ok({ total: 2, tarefas: [task("a1", "antonio", "2026-10-22", true), task("a2", "antonio", "2026-10-30")] });
@@ -85,7 +86,7 @@ describe("CRM pela Órbita", () => {
   });
 
   it("as ferramentas crm_* só aparecem para a IA com o CRM conectado", async () => {
-    expect(assistantTools().filter((t) => t.name.startsWith("crm_"))).toHaveLength(10);
+    expect(assistantTools().filter((t) => t.name.startsWith("crm_"))).toHaveLength(11);
     expect(assistantTools('empresa', { readOnly: true }).find((t) => t.name === 'crm_feedback')?.readOnly).toBe(true);
     expect(assistantTools('pessoal').some((t) => t.name === 'crm_feedback')).toBe(false);
     expect(assistantTools('empresa', { readOnly: true }).find((t) => t.name === 'crm_prioridades')?.readOnly).toBe(true);
@@ -116,6 +117,17 @@ describe("CRM pela Órbita", () => {
     expect(r.action?.href).toBe(`${base}/tasks`);
     expect(calls.at(-1)).toMatchObject({ name: "crm_criar_tarefa", args: { titulo: "Enviar proposta por e-mail", responsavel: "leo", prazo: "2026-10-24" } });
     expect(Object.keys(calls.at(-1)!.args)).not.toContain("descricao");
+  });
+
+  it("lista contas do produto por situação e etapa, com o produto normalizado e sem campos nulos", async () => {
+    const r = await runAssistantTool("crm_contas_produto", { produto: "BarberPro", conta: "trial_encerrado", ativacao: "configurada" }, { scope: "empresa" });
+    expect(r.ok, r.text).toBe(true);
+    expect(calls.at(-1)).toMatchObject({ name: "crm_contas_produto", args: { produto: "barberias", conta: "trial_encerrado", ativacao: "configurada" } });
+    expect(Object.keys(calls.at(-1)!.args)).not.toContain("limite");
+    const before = calls.length;
+    expect((await runAssistantTool("crm_contas_produto", { produto: "barberias", ativacao: "outra" })).ok).toBe(false);
+    expect((await runAssistantTool("crm_contas_produto", { produto: "barberias" }, { scope: "pessoal" })).ok).toBe(false);
+    expect(calls).toHaveLength(before);
   });
 
   it("erro de validação do CRM volta como falha legível", async () => {

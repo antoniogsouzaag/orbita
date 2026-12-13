@@ -21,6 +21,9 @@ const count = z.number().int().nonnegative();
 const amount = z.number().finite();
 const counts = <T extends string>(keys: readonly T[]) => z.object(Object.fromEntries(keys.map((key) => [key, count.optional()])) as Record<T, z.ZodOptional<typeof count>>);
 export const crmAccountsSchema = counts(CRM_ACCOUNTS);
+/** Etapa de uso da conta no produto (CRM account_activation); sem_registro = nenhum marco recebido. */
+export const CRM_ACTIVATIONS = ["cadastrada", "configurada", "primeira_reserva", "sem_registro"] as const;
+export const crmActivationsSchema = counts(CRM_ACTIVATIONS);
 const productTotals = z.object({
   oportunidades_abertas: count.optional(), clientes: count.optional(), base_prospeccao: count.optional(),
   novos_30d: count.optional(), contas: crmAccountsSchema.optional(),
@@ -41,6 +44,7 @@ export const crmSummarySchema = z.preprocess(safeProductGroups, z.object({
   consultado_em: z.iso.datetime().optional(), pagamentos_mes: count.optional(), pagantes_mes: count.optional(), pagamentos_sem_contato_mes: count.optional(),
   hoje: z.iso.date().optional(), produto: crmProductSchema.nullish(),
   funil: counts(CRM_FUNNEL).optional(), contas_no_produto: crmAccountsSchema.optional(),
+  ativacao_no_produto: crmActivationsSchema.optional(), testes_encerrados_por_ativacao: crmActivationsSchema.optional(),
   oportunidades_abertas: count.optional(), clientes: count.optional(), clientes_inativos: count.optional(),
   contatos_a_qualificar: count.optional(), base_prospeccao: count.optional(), novos_7d: count.optional(), novos_30d: count.optional(),
   receita_total: amount.optional(), receita_mes: amount.optional(), receita_mes_anterior: amount.optional(),
