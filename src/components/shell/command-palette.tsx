@@ -6,19 +6,20 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Dialog as D } from "radix-ui";
 import * as React from "react";
-import { ALL_NAV, navigationHref, spaceOf } from "./nav";
+import { SETTINGS_ITEM, navigationHref, navigationSections, spaceOf } from "./nav";
 
 type Result = { id: string; type: "tarefa" | "nota" | "projeto" | "meta" | "vault"; title: string; subtitle?: string; href: string };
 
 const ICONS = { tarefa: CheckSquare, nota: NotebookPen, projeto: FolderKanban, meta: Goal, vault: LibraryBig };
 
-export function CommandPalette({ open, onOpenChange, onQuickAdd, scope, onToggleSidebar }: { open: boolean; onOpenChange: (v: boolean) => void; onQuickAdd: (tab?: string) => void; scope: "pessoal" | "empresa"; onToggleSidebar: () => void }) {
+export function CommandPalette({ open, onOpenChange, onQuickAdd, scope, onToggleSidebar, onCloseAutoFocus }: { open: boolean; onOpenChange: (v: boolean) => void; onQuickAdd: (tab?: string) => void; scope: "pessoal" | "empresa"; onToggleSidebar: () => void; onCloseAutoFocus?: (event: Event) => void }) {
   const router = useRouter();
   const { setTheme, resolvedTheme } = useTheme();
   const [q, setQ] = React.useState("");
   const [resultSet, setResultSet] = React.useState<{ query: string; items: Result[] }>({ query: "", items: [] });
   const results = q.trim().length >= 2 && resultSet.query === q ? resultSet.items : [];
   const [loading, setLoading] = React.useState(false);
+  const navigation = [...navigationSections(scope).flatMap((section) => section.items), SETTINGS_ITEM];
 
   React.useEffect(() => {
     if (!open || q.trim().length < 2) return;
@@ -50,7 +51,7 @@ export function CommandPalette({ open, onOpenChange, onQuickAdd, scope, onToggle
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-[2px]" />
-        <D.Content className="fixed left-1/2 top-[12vh] z-[61] w-[calc(100vw-24px)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border border-border-strong bg-surface shadow-soft animate-in">
+        <D.Content onCloseAutoFocus={onCloseAutoFocus} className="fixed left-1/2 top-[12vh] z-[61] w-[calc(100vw-24px)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border border-border-strong bg-surface shadow-soft animate-in">
           <D.Title className="sr-only">Buscar</D.Title>
           <D.Description className="sr-only">Busque tarefas, notas, projetos, metas e notas do vault</D.Description>
           <Command shouldFilter={true} loop className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">
@@ -79,8 +80,8 @@ export function CommandPalette({ open, onOpenChange, onQuickAdd, scope, onToggle
               )}
               <Command.Group heading="Ações">
                 <Item value="nova tarefa adicionar" onSelect={() => run(() => onQuickAdd("tarefa"))}><Plus /> Nova tarefa {scope === "empresa" ? "da empresa" : "pessoal"}</Item>
+                <Item value="nova nota" onSelect={() => run(() => onQuickAdd("nota"))}><NotebookPen /> Nova nota {scope === "empresa" ? "da empresa" : "pessoal"}</Item>
                 {scope === "pessoal" && <>
-                  <Item value="nova nota" onSelect={() => run(() => onQuickAdd("nota"))}><NotebookPen /> Nova nota</Item>
                   <Item value="novo evento compromisso agenda" onSelect={() => run(() => onQuickAdd("evento"))}><CalendarPlus /> Novo compromisso</Item>
                   <Item value="novo lançamento gasto receita finanças" onSelect={() => run(() => onQuickAdd("financas"))}><Wallet /> Novo lançamento</Item>
                 </>}
@@ -90,10 +91,11 @@ export function CommandPalette({ open, onOpenChange, onQuickAdd, scope, onToggle
                 </Item>
               </Command.Group>
               <Command.Group heading="Ir para">
-                {ALL_NAV.map((n) => {
-                  const [path, query] = navigationHref(n.href, scope).split("?");
+                {navigation.map((n) => {
+                  const href = navigationHref(n.href, scope);
+                  const [path, query] = href.split("?");
                   const targetScope = spaceOf(path, new URLSearchParams(query).get("escopo"));
-                  return <Item key={n.href} value={`ir ${n.label} ${n.keywords ?? ""} ${targetScope ?? ""} ${n.href}`} onSelect={() => go(navigationHref(n.href, scope))}>
+                  return <Item key={n.href} value={`ir ${n.label} ${n.keywords ?? ""} ${targetScope ?? ""} ${n.href}`} onSelect={() => go(href)}>
                     <n.icon /> {n.label}
                     {targetScope && <span className="ml-auto text-[10.5px] text-faint">{targetScope === "empresa" ? "Empresa" : "Pessoal"}</span>}
                   </Item>;

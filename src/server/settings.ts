@@ -1,5 +1,6 @@
 import "server-only";
 import { eq, inArray, sql } from "drizzle-orm";
+import { cache } from "react";
 import { getDb } from "@/db";
 import { settings } from "@/db/schema";
 import { COVER_PRESETS } from "@/lib/covers";
@@ -35,7 +36,7 @@ export const EMPRESA_WIDGETS = [
   { id: "incidentes", label: "Incidentes e falhas" },
   { id: "dominios", label: "Domínios" },
   { id: "metas", label: "Metas da empresa" },
-  { id: "agenda", label: "Agenda" },
+  { id: "agenda", label: "Agendamentos Maia" },
 ] as const;
 export type EmpresaWidgetId = (typeof EMPRESA_WIDGETS)[number]["id"];
 
@@ -79,7 +80,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   focusMinutes: 25,
 };
 
-export async function getSettings(): Promise<AppSettings> {
+export const getSettings = cache(async (): Promise<AppSettings> => {
   const db = await getDb();
   const rows = await db.select().from(settings).where(inArray(settings.key, Object.keys(DEFAULT_SETTINGS)));
   // só as chaves de preferência (a tabela também guarda segurança e a foto, que não devem vazar daqui)
@@ -95,7 +96,7 @@ export async function getSettings(): Promise<AppSettings> {
   const knownE = new Set(merged.empresaWidgets.order);
   for (const w of DEFAULT_SETTINGS.empresaWidgets.order) if (!knownE.has(w)) merged.empresaWidgets.order.push(w);
   return merged;
-}
+});
 
 export async function setSetting<K extends keyof AppSettings>(key: K, value: AppSettings[K]) {
   const db = await getDb();

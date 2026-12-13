@@ -5,6 +5,7 @@ import { getDb } from "@/db";
 import { dayPlans } from "@/db/schema";
 import { isAuthenticated } from "@/lib/auth";
 import { today } from "@/lib/dates";
+import { HOME_PATHS } from "@/lib/workspace-routes";
 import { aiEnabled, planDay } from "@/server/ai";
 
 export const maxDuration = 60;
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
     const db = await getDb();
     const date = today();
     await db.insert(dayPlans).values({ date, blocks: plan.blocks, summary: plan.summary, prompt: parsed.data.prompt }).onConflictDoUpdate({ target: dayPlans.date, set: { blocks: plan.blocks, summary: plan.summary, prompt: parsed.data.prompt, updatedAt: new Date() } });
-    revalidatePath("/");
+    revalidatePath(HOME_PATHS.pessoal);
     return NextResponse.json({ ok: true, plan });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Falha ao planejar" }, { status: 500 });

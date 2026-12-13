@@ -26,6 +26,7 @@ function fmt(g: Goal, v: number) {
 export function GoalsPage({ goals, scope }: { goals: Goal[]; scope: TaskScope }) {
   const [editing, setEditing] = React.useState<Goal | null>(null);
   const [open, setOpen] = React.useState(false);
+  const returnFocus = React.useRef<HTMLButtonElement | null>(null);
   const [pending, start] = React.useTransition();
   const visible = goals;
   function changeProgress(g: Goal, current: number) {
@@ -55,7 +56,7 @@ export function GoalsPage({ goals, scope }: { goals: Goal[]; scope: TaskScope })
             </Button>
           ))}
         </div>
-        <Button variant="primary" size="sm" onClick={() => { setEditing(null); setOpen(true); }}><Plus /> Nova meta</Button>
+        <Button variant="primary" size="sm" onClick={(event) => { returnFocus.current = event.currentTarget; setEditing(null); setOpen(true); }}><Plus /> Nova meta</Button>
       </div>
       {visible.length === 0 && <Card><EmptyState icon={<Trophy />} title="Nenhuma meta neste espaço" description="Crie uma meta com um alvo mensurável e acompanhe seu progresso." /></Card>}
       {groups.map((grp) => {
@@ -63,7 +64,7 @@ export function GoalsPage({ goals, scope }: { goals: Goal[]; scope: TaskScope })
         if (!list.length) return null;
         return (
           <div key={grp.id} className="mb-8">
-            <div className="mb-3 text-[12px] font-semibold uppercase tracking-wider text-faint">{grp.label}</div>
+            <div className="mb-3 text-[12px] font-semibold uppercase tracking-wider text-muted">{grp.label}</div>
             <div className="grid gap-4 md:grid-cols-2">
               {list.map((g) => {
                 const pct = g.target ? Math.max(0, Math.min(100, (Number(g.current) / Number(g.target)) * 100)) : 0;
@@ -75,21 +76,21 @@ export function GoalsPage({ goals, scope }: { goals: Goal[]; scope: TaskScope })
                       <span className="grid size-10 shrink-0 place-items-center rounded-xl text-lg" style={{ background: `color-mix(in oklab, ${g.color} 18%, transparent)` }}>{g.emoji || <GoalIcon className="size-5" style={{ color: g.color }} />}</span>
                       <div className="min-w-0 flex-1">
                         <div className="font-semibold">{g.title}</div>
-                        <div className="text-[12px] text-faint">{AREA_LABEL[g.area]}{days !== null && ` · ${days >= 0 ? `faltam ${days} dias` : `venceu há ${-days} dias`}`}</div>
+                        <div className="text-[12px] text-muted">{AREA_LABEL[g.area]}{days !== null && ` · ${days >= 0 ? `faltam ${days} dias` : `venceu há ${-days} dias`}`}</div>
                       </div>
-                      <button onClick={() => { setEditing(g); setOpen(true); }} className="rounded-lg p-1.5 text-faint hover:bg-surface-2 hover:text-fg" aria-label="Editar"><Pencil className="size-4" /></button>
+                      <button onClick={(event) => { returnFocus.current = event.currentTarget; setEditing(g); setOpen(true); }} className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-fg" aria-label="Editar"><Pencil className="size-4" /></button>
                     </div>
                     {g.description && <p className="mt-3 text-[13px] text-muted">{g.description}</p>}
                     <div className="mt-4 flex items-end justify-between">
                       <div className="text-[13px]"><span className="text-lg font-semibold tabular-nums">{fmt(g, Number(g.current))}</span> <span className="text-muted">de {fmt(g, Number(g.target))}</span></div>
-                      <span className="text-[13px] font-semibold tabular-nums" style={{ color: g.color }}>{Math.round(pct)}%</span>
+                      <span className="text-[13px] font-semibold tabular-nums text-fg">{Math.round(pct)}%</span>
                     </div>
                     <Progress value={pct} color={g.color} className="mt-2 h-2" />
                     {g.status === "ativa" && (
                       <div className="mt-3 flex items-center gap-2">
                         <Button size="icon-sm" variant="secondary" disabled={pending || Number(g.current) <= 0} onClick={() => changeProgress(g, Math.max(0, Number(g.current) - step))} aria-label={`Diminuir progresso de ${g.title}`}><Minus /></Button>
                         <Button size="icon-sm" variant="secondary" disabled={pending} onClick={() => changeProgress(g, Number(g.current) + step)} aria-label={`Aumentar progresso de ${g.title}`}><Plus /></Button>
-                        <span className="text-[11.5px] text-faint">passo de {fmt(g, step)}</span>
+                        <span className="text-[11.5px] text-muted">passo de {fmt(g, step)}</span>
                         {g.dueDate && <span className="ml-auto flex items-center gap-1 text-[12px] text-muted"><CalendarDays className="size-3.5" />{g.dueDate.split("-").reverse().join("/")}</span>}
                       </div>
                     )}
@@ -100,18 +101,23 @@ export function GoalsPage({ goals, scope }: { goals: Goal[]; scope: TaskScope })
           </div>
         );
       })}
-      {open && <GoalDialog open={open} onOpenChange={setOpen} goal={editing} defaultArea={scope} />}
+      {open && <GoalDialog open={open} onOpenChange={setOpen} goal={editing} defaultArea={scope} returnFocus={returnFocus} />}
     </>
   );
 }
 
-function GoalDialog({ open, onOpenChange, goal, defaultArea }: { open: boolean; onOpenChange: (v: boolean) => void; goal: Goal | null; defaultArea: Goal["area"] }) {
+function GoalDialog({ open, onOpenChange, goal, defaultArea, returnFocus }: { open: boolean; onOpenChange: (v: boolean) => void; goal: Goal | null; defaultArea: Goal["area"]; returnFocus: React.RefObject<HTMLButtonElement | null> }) {
   const blank = { title: "", emoji: "", description: "", area: defaultArea, metric: "percent", current: "0", target: "100", unit: "", dueDate: "", status: "ativa", color: "#a78bfa" };
   const [f, setF] = React.useState(() => goal ? { title: goal.title, emoji: goal.emoji ?? "", description: goal.description ?? "", area: goal.area, metric: goal.metric, current: String(goal.current), target: String(goal.target), unit: goal.unit ?? "", dueDate: goal.dueDate ?? "", status: goal.status, color: goal.color } : blank);
   const [pending, start] = React.useTransition();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={goal ? "Editar meta" : "Nova meta"}>
+      <DialogContent title={goal ? "Editar meta" : "Nova meta"} onCloseAutoFocus={(event) => {
+        if (returnFocus.current?.isConnected) {
+          event.preventDefault();
+          returnFocus.current.focus({ preventScroll: true });
+        }
+      }}>
         <form
           onSubmit={(e) => {
             e.preventDefault();

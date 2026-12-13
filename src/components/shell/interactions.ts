@@ -34,7 +34,9 @@ export function isEditingTarget(target: EventTarget | null) {
   return target instanceof Element && !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .cm-editor, .ProseMirror');
 }
 
-/** Shift+Tab alterna espaços somente fora de edição e camadas interativas. */
-export function isSpaceShortcut(event: ShortcutEvent, editing: boolean, layerOpen: boolean) {
-  return event.key === "Tab" && event.shiftKey && !editing && !layerOpen && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing && !event.repeat && !event.defaultPrevented;
+export const SPACE_SHORTCUT = "Alt+Shift+E";
+
+export function isSpaceShortcut(event: ShortcutEvent & Pick<KeyboardEvent, "code">, editing: boolean, layerOpen: boolean) {
+  const matchesKey = event.key.toLowerCase() === "e" || event.code === "KeyE";
+  return matchesKey && event.altKey && event.shiftKey && !editing && !layerOpen && !event.ctrlKey && !event.metaKey && !event.isComposing && !event.repeat && !event.defaultPrevented;
 }

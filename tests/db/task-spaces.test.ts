@@ -7,6 +7,7 @@ import { allTags, completedOnDays, getTask, homeTasks, listTasks, taskCounts } f
 import { listProjects } from "@/server/projects";
 import { focusStats } from "@/server/life";
 import { today } from "@/lib/dates";
+import { ARCHIVED_NOTE_TAG, COMPANY_NOTE_TAG } from "@/lib/note-scope";
 import { assistantTools, quickTask, runAssistantTool } from "@/server/assistant";
 import { empresaContext, personalContext } from "@/server/ai";
 import { createTask, quickAddTask, updateTask } from "@/app/actions/core";
@@ -61,14 +62,23 @@ describe("tarefas isoladas por espaço", () => {
     await expect(updateTask(personal, { projectId: companyProject })).rejects.toThrow("mesmo espaço");
   });
 
-  it("busca global respeita espaço e devolve links corretos sem notas pessoais na Empresa", async () => {
+  it("busca global respeita o espaço e retorna links para notas ativas", async () => {
     const db = await getDb();
-    await db.insert(notes).values({ title: "Espaço nota pessoal", content: "privado" });
+    const [personalNote, companyNote] = await db.insert(notes).values([
+      { title: "Espaço nota pessoal", content: "privado" },
+      { title: "Espaço nota empresa", content: "rascunho interno", tags: [COMPANY_NOTE_TAG] },
+      { title: "Espaço nota arquivada", content: "", tags: [COMPANY_NOTE_TAG, ARCHIVED_NOTE_TAG] },
+    ]).returning({ id: notes.id });
     await db.insert(goals).values([{ title: "Espaço meta pessoal", area: "pessoal" }, { title: "Espaço meta empresa", area: "empresa" }]);
     const companyResult = await (await search(new NextRequest("https://orbita.test/api/search?q=Espaço&escopo=empresa"))).json();
-    expect(companyResult.results.some((result: { type: string }) => result.type === "nota")).toBe(false);
+    expect(companyResult.results.filter((result: { type: string }) => result.type === "nota")).toEqual([
+      { type: "nota", id: companyNote.id, title: "Espaço nota empresa", href: `/notas?escopo=empresa&id=${companyNote.id}` },
+    ]);
     expect(companyResult.results.some((result: { title: string }) => result.title === "Espaço meta pessoal")).toBe(false);
     const own = await (await search(new NextRequest("https://orbita.test/api/search?q=Espaço"))).json();
+    expect(own.results.filter((result: { type: string }) => result.type === "nota")).toEqual([
+      { type: "nota", id: personalNote.id, title: "Espaço nota pessoal", href: `/notas?id=${personalNote.id}` },
+    ]);
     expect(own.results.some((result: { title: string }) => result.title === "Espaço meta empresa")).toBe(false);
     const companyTasks = await (await search(new NextRequest("https://orbita.test/api/search?q=Movida&escopo=empresa"))).json();
     expect(companyTasks.results.find((result: { type: string }) => result.type === "tarefa")?.href).toBe(`/tarefas?escopo=empresa&task=${company}`);
@@ -105,15 +115,22 @@ describe("tarefas isoladas por espaço", () => {
   });
 
   it("Foco separa tarefas, sessões e valida o vínculo empresarial", async () => {
-    await logFocus(5, "Sessão pessoal", personal);
-    await logFocus(8, "Sessão empresa", company, undefined, undefined, "empresa");
-    await logFocus(3, "Foco livre");
-    await expect(logFocus(2, "Cruzada", personal, undefined, undefined, "empresa")).rejects.toThrow("deste espaço");
-    await expect(logFocus(2, null, null, undefined, undefined, "empresa")).rejects.toThrow("Vincule");
-    expect((await focusStats("pessoal")).today).toBe(8);
-    expect((await focusStats("empresa")).today).toBe(8);
-    expect((await focusStats("empresa")).recent.map((session) => session.label)).toEqual(["Sessão empresa"]);
-    expect(await (await getDb()).select().from(focusSessions)).toHaveLength(3);
+    // Fixar só Date mantém os timers reais necessários ao banco.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-27T15:00:00Z"));
+      await logFocus(5, "Sessão pessoal", personal);
+      await logFocus(8, "Sessão empresa", company, undefined, undefined, "empresa");
+      await logFocus(3, "Foco livre");
+      await expect(logFocus(2, "Cruzada", personal, undefined, undefined, "empresa")).rejects.toThrow("deste espaço");
+      await expect(logFocus(2, null, null, undefined, undefined, "empresa")).rejects.toThrow("Vincule");
+      expect((await focusStats("pessoal")).today).toBe(8);
+      expect((await focusStats("empresa")).today).toBe(8);
+      expect((await focusStats("empresa")).recent.map((session) => session.label)).toEqual(["Sessão empresa"]);
+      expect(await (await getDb()).select().from(focusSessions)).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("subtarefa legada com default pessoal permanece na origem explícita do pai sem regravar a base", async () => {

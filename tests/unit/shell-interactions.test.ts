@@ -4,7 +4,7 @@ import { isActive, navigationHref, spaceOf } from "@/components/shell/nav";
 
 describe("menu orbital", () => {
   it("mantém todos os alvos acima e à esquerda, separados e dentro do mobile", () => {
-    for (const count of [5, 9]) {
+    for (const count of [5, 6, 9]) {
       const positions = orbitPositions(count);
       expect(positions).toHaveLength(count);
       for (const [index, point] of positions.entries()) {
@@ -58,12 +58,19 @@ describe("navegação entre os espaços", () => {
 });
 
 describe("alternância de espaço pelo teclado", () => {
-  const event = { key: "Tab", shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, isComposing: false, repeat: false, defaultPrevented: false };
+  const event = { key: "E", code: "KeyE", shiftKey: true, ctrlKey: false, metaKey: false, altKey: true, isComposing: false, repeat: false, defaultPrevented: false };
   it("preserva edição, foco em modal, composição e atalhos do navegador", () => {
     expect(isSpaceShortcut(event, false, false)).toBe(true);
     expect(isSpaceShortcut(event, true, false)).toBe(false);
     expect(isSpaceShortcut(event, false, true)).toBe(false);
     expect(isSpaceShortcut({ ...event, shiftKey: false }, false, false)).toBe(false);
-    for (const flag of ["ctrlKey", "metaKey", "altKey", "isComposing", "repeat", "defaultPrevented"] as const) expect(isSpaceShortcut({ ...event, [flag]: true }, false, false)).toBe(false);
+    expect(isSpaceShortcut({ ...event, altKey: false }, false, false)).toBe(false);
+    for (const flag of ["ctrlKey", "metaKey", "isComposing", "repeat", "defaultPrevented"] as const) expect(isSpaceShortcut({ ...event, [flag]: true }, false, false)).toBe(false);
+  });
+  it("reconhece a tecla E quando Option participa da geração de caracteres", () => {
+    expect(isSpaceShortcut({ ...event, key: "Dead" }, false, false)).toBe(true);
+  });
+  it("reserva Shift+Tab para a navegação de foco", () => {
+    expect(isSpaceShortcut({ ...event, key: "Tab", code: "Tab", altKey: false }, false, false)).toBe(false);
   });
 });

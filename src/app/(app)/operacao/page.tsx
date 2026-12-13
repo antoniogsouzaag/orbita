@@ -49,7 +49,8 @@ const EVENT_GROUP: { name: string; tone: Tone; match: (kind: string) => boolean 
 ];
 
 export default async function Page() {
-  const [live, targets, coh, h, byDay] = await Promise.all([liveOps(), monitorTargets().catch(() => null), coherence().catch(() => null), headers(), opsEventsByDay(14).catch(() => null)]);
+  const [live, targets, h, byDay] = await Promise.all([liveOps(), monitorTargets().catch(() => null), headers(), opsEventsByDay(14).catch(() => null)]);
+  const coh = coherence(targets, live.status, live.generatedAt);
   const snapshot = availabilitySnapshot(live.status, live.monitors, live.generatedAt);
   const staleUrls = new Set(snapshot.stale.map((item) => item.url));
   const vaultByUrl = new Map((targets ?? []).map((t) => [norm(t.url), t]));

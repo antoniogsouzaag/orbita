@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import React from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -53,4 +54,20 @@ it("mostra a tarefa pelo título e abre seu detalhe no escopo correto", async ()
   expect(html).toContain("Revisar proposta");
   expect(html).toContain("escopo=empresa&amp;view=hoje&amp;task=task-1");
   expect(html).not.toContain("0 pessoais");
+});
+
+it.each([5, 60])("recolhe %i tarefas sem esconder alertas nem perder links", async (total) => {
+  mocks.tasks.mockImplementation(async ({ scope }: { scope: string }) => Array.from({ length: total === 60 ? 30 : scope === "empresa" ? total : 0 }, (_, index) => ({ id: `${scope}-${index}`, title: `Tarefa ${scope} ${index}`, tags: [], dueDate: today(), dueTime: null })));
+  mocks.ops.mockResolvedValue({ status: [], monitors: [], generatedAt: Date.now(), events: [{ id: "urgent", kind: "agente_alerta", severity: "warning", subject: "Atenção à integração", source: "agente:teste", createdAt: new Date(), resolvedAt: null, detail: {} }] });
+  const root = document.createElement("div");
+  root.innerHTML = renderToStaticMarkup(await JournalDailyContext());
+  const routine = root.querySelector("details")!;
+  expect(routine).not.toBeNull();
+  expect(routine.open).toBe(false);
+  expect(routine.querySelectorAll('a[href^="/tarefas?"]')).toHaveLength(total);
+  expect(routine.querySelector("summary")?.textContent).toContain(total === 60 ? "60+ tarefas" : "5 tarefas");
+  const alert = root.querySelector('a[href="/operacao#evento-urgent"]')!;
+  expect(alert).not.toBeNull();
+  expect(alert.closest("details")).toBeNull();
+  if (total === 60) expect(routine.textContent).toContain("Seleção limitada");
 });

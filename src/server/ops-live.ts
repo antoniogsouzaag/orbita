@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { agentActivity, opsDomains, opsEvents, opsHeartbeats, opsStatus } from "@/db/schema";
 import { getRawSetting, setRawSetting } from "./security-store";
-import { monitorTargets } from "./ops";
+import type { MonitorTarget } from "./ops";
 import { MANUALLY_RESOLVABLE_OPS_EVENTS } from "@/lib/ops-events";
 import { reconcileMonitorTargets, reconcileStoredMonitorTargets } from "./monitor-target-replacements";
 
@@ -223,11 +223,14 @@ export async function agentEvents(id: string, limit = 20) {
 
 const norm = (u: string) => u.replace(/\/+$/, "").toLowerCase();
 
-/** Compara a lista canônica do vault com o que os monitores realmente verificam. */
-export async function coherence() {
-  const [targets, { status }] = await Promise.all([monitorTargets().catch(() => null), liveOps()]);
+/** Compara a lista canônica do vault com o mesmo recorte exibido no painel. */
+export function coherence(
+  targets: readonly MonitorTarget[] | null,
+  status: readonly Pick<typeof opsStatus.$inferSelect, "url" | "name" | "source" | "checkedAt">[],
+  generatedAt: number,
+) {
   if (!targets) return null;
-  const fresh = status.filter((s) => Date.now() - s.checkedAt.getTime() < 6 * 3_600_000);
+  const fresh = status.filter((s) => generatedAt - s.checkedAt.getTime() < 6 * 3_600_000);
   const vault = new Map(targets.map((t) => [norm(t.url), t]));
   const monitored = new Map(fresh.map((s) => [norm(s.url), s]));
   return {

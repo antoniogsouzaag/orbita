@@ -1,6 +1,6 @@
 import "server-only";
 import { ANSWERED_TAG } from "@/lib/proposals";
-import { formatLong, localTime, shiftDate, today, zonedToUtc } from "@/lib/dates";
+import { formatLong, formatShort, localDate, localTime, shiftDate, today, zonedToUtc } from "@/lib/dates";
 import { agentTasks } from "./agents";
 import { eventsBetween } from "./calendar";
 import { CRM_ASSIGNEE, crmOverview } from "./crm";
@@ -42,12 +42,21 @@ export async function buildBrief(): Promise<string> {
   const soon = live.domains.filter((d) => d.expiresAt && d.expiresAt.getTime() - Date.now() < 45 * 86_400_000);
   const silent = live.monitors.filter((m) => m.silent);
   const pendingWorkflows = live.events.filter(e => e.kind === "workflow_error" && !e.resolvedAt);
+  const workflows = new Map<string, { title: string; count: number; since: Date }>();
+  for (const event of pendingWorkflows) {
+    const key = `${event.source}:${event.detail.workflowId ?? event.subject}`;
+    const previous = workflows.get(key);
+    workflows.set(key, { title: event.subject, count: (previous?.count ?? 0) + 1, since: previous && previous.since < event.createdAt ? previous.since : event.createdAt });
+  }
   const noCoverage = !live.status.length;
   if (down.length || soon.length || silent.length || pendingWorkflows.length || noCoverage || snapshot.stale.length) lines.push("🛰️ <b>Operação · atenção</b>");
   if (noCoverage) lines.push("• Sem dados dos monitores nesta consulta.");
   if (snapshot.stale.length) lines.push(`• ${snapshot.stale.length} endereço(s) sem verificação recente.`);
   for (const d of down.slice(0, 2)) lines.push(`• ❌ ${short(d.name)}`);
-  if (pendingWorkflows.length) lines.push(`• ${pendingWorkflows.length} falha(s) de workflow sem resolução registrada (inclui antigas)`);
+  for (const workflow of [...workflows.values()].sort((a, b) => a.since.getTime() - b.since.getTime()).slice(0, 2)) {
+    lines.push(`• ⚙️ ${short(workflow.title)} — ${workflow.count} ocorrência(s) aberta(s), desde ${formatShort(localDate(workflow.since))}.`);
+  }
+  if (workflows.size > 2) lines.push(`• Mais ${workflows.size - 2} automação(ões) aguardam revisão na Operação.`);
   if (soon.length) lines.push(`• 🌐 ${soon.length} domínio(s) vencem em até 45 dias`);
   if (silent.length) lines.push(`• ⚠️ ${silent.length} monitor(es) em silêncio`);
 

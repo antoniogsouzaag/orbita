@@ -30,7 +30,7 @@ export function SpeedDial({ onQuickAdd, onOpenChange, scope, open }: { open: boo
   const menuRef = React.useRef<HTMLDivElement>(null);
   const menuId = React.useId();
   const helpId = React.useId();
-  const actions = ACTIONS.filter((action) => scope === "pessoal" || ["tarefa", "projeto", "foco", "ia", "voz"].includes(action.id));
+  const actions = ACTIONS.filter((action) => scope === "pessoal" || ["tarefa", "nota", "projeto", "foco", "ia", "voz"].includes(action.id));
   const positions = orbitPositions(actions.length);
   const [anchor, setAnchor] = React.useState({ left: 0, top: 0 });
   const originRef = React.useRef<OrbitPoint>({ x: 0, y: 0 });
