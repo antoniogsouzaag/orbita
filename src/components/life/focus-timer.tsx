@@ -140,7 +140,7 @@ function FocusTimerClient({ tasks, defaultMinutes, initialTaskId, scope = "pesso
           <div className={cn("mt-1 text-[13px] font-medium uppercase tracking-widest", phase === "foco" ? "text-accent" : "text-success")}>{phase === "foco" ? "Foco" : "Pausa"}</div>
         </div>
       </div>
-      <Select value={taskId} onChange={(e) => setTaskId(e.target.value)} className="max-w-sm" disabled={Boolean(endsAt)}>
+      <Select aria-label="Tarefa do bloco de foco" value={taskId} onChange={(e) => setTaskId(e.target.value)} className="max-w-sm" disabled={Boolean(endsAt)}>
         <option value="">{scope === "empresa" ? "Selecione uma tarefa da empresa" : "Sem tarefa vinculada"}</option>
         {tasks.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
       </Select>

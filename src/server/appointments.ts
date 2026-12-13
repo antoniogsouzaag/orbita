@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { appointments, appointmentHistory, appointmentRequests, calendars, events } from "@/db/schema";
@@ -22,12 +22,13 @@ export class AppointmentError extends Error {
 }
 type Appointment = typeof appointments.$inferSelect;
 export function projectAppointment(a: Appointment) {
-  return { id: a.id, state: a.state, mode: a.mode, start_at: a.startAt.toISOString(), end_at: a.endAt.toISOString(), subject: a.subject, remote_preference: a.remotePreference, address: a.address };
+  return { id: a.id, state: a.state, mode: a.mode, start_at: a.startAt.toISOString(), end_at: a.endAt.toISOString(), subject: a.subject, remote_preference: a.remotePreference, address: a.address, ...(a.state === "pending_approval" && a.eventId ? { reserved: true as const } : {}) };
 }
 const HOUR = 3600000;
-function legal(t: number, now: Date) {
+const rioVerdeAddress = /\S, Rio Verde - GO$/iu;
+function legal(t: number, now: Date, minimumNotice = 2 * HOUR) {
   const d = new Date(t - 3 * HOUR);
-  return Number.isFinite(t) && t >= now.getTime() + 2 * HOUR && t <= now.getTime() + 14 * 86400000 && ![0,6].includes(d.getUTCDay()) && [8,9,10,13,14,15,16,17].includes(d.getUTCHours()) && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0;
+  return Number.isFinite(t) && t >= now.getTime() + minimumNotice && t <= now.getTime() + 14 * 86400000 && ![0,6].includes(d.getUTCDay()) && [8,9,10,13,14,15,16,17].includes(d.getUTCHours()) && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0;
 }
 export async function refreshAppointmentCalendars(tx: CalendarTx) {
   const enabled = await tx.select().from(calendars).where(and(eq(calendars.kind,"ics"),eq(calendars.enabled,true)));
@@ -45,7 +46,7 @@ async function free(tx: CalendarTx, start: Date, end: Date, ignore?: Appointment
     const shift = e.allDay ? 3*HOUR : 0;
     if (e.startAt.getTime()+shift < end.getTime() && e.endAt.getTime()+shift > start.getTime()) return false;
   }
-  const reserved = await tx.select().from(appointments).where(eq(appointments.state,"confirmed"));
+  const reserved = await tx.select().from(appointments).where(or(eq(appointments.state,"confirmed"),isNotNull(appointments.eventId)));
   return !reserved.some(a => a.id !== ignore?.id && a.startAt.getTime()-a.travelBefore*60000 < end.getTime() && a.startAt.getTime()+HOUR+a.travelAfter*60000 > start.getTime());
 }
 async function record(tx:CalendarTx, a:Appointment, operation:string, actor="maia") {
@@ -82,12 +83,13 @@ export async function ownerAppointment(input:unknown, clock: Clock = () => new D
     if(a.version!==v.version) throw new AppointmentError("version_conflict");
     if (!["confirmed","pending_approval"].includes(a.state)) throw new AppointmentError("invalid_state");
     let eventId=a.eventId;
+    const minimumNotice = eventId ? 0 : 2 * HOUR;
     let state:Appointment["state"];
     let travelBefore=a.travelBefore,travelAfter=a.travelAfter;
     if(v.operation==="approve") {
       if(a.mode!=="in_person" || a.state!=="pending_approval") throw new AppointmentError("invalid_state");
       const t=a.startAt.getTime();
-      if(!legal(t,readClock(clock))) throw new AppointmentError("invalid_slot",422);
+      if(!legal(t,readClock(clock),minimumNotice)) throw new AppointmentError("invalid_slot",422);
       const from=t-v.travel_before*60000, to=t+HOUR+v.travel_after*60000;
       const day=new Date(t-3*HOUR).toISOString().slice(0,10);
       const morning=new Date(`${day}T08:00:00-03:00`).getTime();
@@ -97,14 +99,17 @@ export async function ownerAppointment(input:unknown, clock: Clock = () => new D
       if(from<morning || to>close || (from<afternoon && to>lunch)) throw new AppointmentError("invalid_buffers",422);
       await refreshAppointmentCalendars(tx);
       if(!await free(tx,new Date(from),new Date(to),a)) throw new AppointmentError("slot_unavailable");
-      if(!legal(t,readClock(clock))) throw new AppointmentError("invalid_slot",422);
-      const [event]=await tx.insert(events).values({title:a.subject,location:a.address,startAt:a.startAt,endAt:a.endAt}).returning();
-      eventId=event.id; state="confirmed"; travelBefore=v.travel_before; travelAfter=v.travel_after;
+      if(!legal(t,readClock(clock),minimumNotice)) throw new AppointmentError("invalid_slot",422);
+      if (!eventId) {
+        const [event]=await tx.insert(events).values({title:a.subject,location:a.address,startAt:a.startAt,endAt:a.endAt}).returning();
+        eventId=event.id;
+      }
+      state="confirmed"; travelBefore=v.travel_before; travelAfter=v.travel_after;
     } else {
       if(v.operation==="reject" && a.state!=="pending_approval") throw new AppointmentError("invalid_state");
       state=v.operation==="reject"?"rejected":"cancelled"; eventId=null;
     }
-    if(v.operation==="approve" && !legal(a.startAt.getTime(),readClock(clock))) throw new AppointmentError("invalid_slot",422);
+    if(v.operation==="approve" && !legal(a.startAt.getTime(),readClock(clock),minimumNotice)) throw new AppointmentError("invalid_slot",422);
     const [updated]=await tx.update(appointments).set({state,eventId,travelBefore,travelAfter,version:a.version+1}).where(and(eq(appointments.id,a.id),eq(appointments.version,v.version))).returning();
     if(!updated) throw new AppointmentError("version_conflict");
     if(a.eventId && eventId===null) await tx.delete(events).where(eq(events.id,a.eventId));
@@ -147,6 +152,10 @@ export async function maiaAppointment(input: unknown, clock: Clock = () => new D
     }
     let appointment: Appointment;
     if (v.operation === "book") {
+      const inPerson = v.args.mode === "in_person";
+      if (inPerson && !rioVerdeAddress.test(v.args.address ?? "")) {
+        throw new AppointmentError("invalid_location", 422);
+      }
       await refreshAppointmentCalendars(tx);
       const t = new Date(v.args.start_at).getTime();
       if (!legal(t, readClock(clock))) throw new AppointmentError("invalid_slot", 422);
@@ -154,7 +163,7 @@ export async function maiaAppointment(input: unknown, clock: Clock = () => new D
       if (!legal(t, readClock(clock))) throw new AppointmentError("invalid_slot", 422);
       const [event] = await tx.insert(events).values({ title: v.args.subject, location:v.args.mode === "in_person" ? v.args.address : null, startAt:new Date(t), endAt:new Date(t+45*60000) }).returning();
       if (!legal(t, readClock(clock))) throw new AppointmentError("invalid_slot", 422);
-      [appointment] = await tx.insert(appointments).values({ contactId:v.contact_id, customerName:v.args.customer_name, mode:v.args.mode, subject:v.args.subject, remotePreference:v.args.remote_preference, address:v.args.address, state:"confirmed", startAt:new Date(t), endAt:new Date(t+45*60000), eventId:event.id }).returning();
+      [appointment] = await tx.insert(appointments).values({ contactId:v.contact_id, customerName:v.args.customer_name, mode:v.args.mode, subject:v.args.subject, remotePreference:v.args.remote_preference, address:v.args.address, state:inPerson ? "pending_approval" : "confirmed", startAt:new Date(t), endAt:new Date(t+45*60000), eventId:event.id }).returning();
     } else {
       const [old] = await tx.select().from(appointments).where(and(eq(appointments.id,v.args.appointment_id),eq(appointments.contactId,v.contact_id)));
       if (!old) throw new AppointmentError("not_found",404);
@@ -170,7 +179,8 @@ export async function maiaAppointment(input: unknown, clock: Clock = () => new D
         if (!legal(t,readClock(clock))) throw new AppointmentError("invalid_slot",422);
         if (old.eventId) await tx.update(events).set({startAt:new Date(t),endAt:new Date(t+45*60000)}).where(eq(events.id,old.eventId));
         if (!legal(t,readClock(clock))) throw new AppointmentError("invalid_slot",422);
-        [appointment] = await tx.update(appointments).set({startAt:new Date(t),endAt:new Date(t+45*60000),state:old.state,eventId:old.eventId,travelBefore:0,travelAfter:0,version:old.version+1}).where(eq(appointments.id,old.id)).returning();
+        const needsApproval = old.mode === "in_person" && rioVerdeAddress.test(old.address ?? "") && t !== old.startAt.getTime();
+        [appointment] = await tx.update(appointments).set({startAt:new Date(t),endAt:new Date(t+45*60000),state:needsApproval ? "pending_approval" : old.state,eventId:old.eventId,travelBefore:0,travelAfter:0,version:old.version+1}).where(eq(appointments.id,old.id)).returning();
       }
     }
     await record(tx,appointment,v.operation);

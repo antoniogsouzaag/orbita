@@ -69,7 +69,7 @@ describe("persistência da agenda", () => {
     expect(visible).toContain("Evento local preservado");
   });
 
-  it("limita a agenda da Empresa aos eventos vinculados a agendamentos confirmados", async () => {
+  it("limita a agenda da Empresa aos eventos vinculados a agendamentos confirmados ou reservados", async () => {
     const db = await getDb();
     const from = new Date("2027-04-01T00:00:00Z");
     const to = new Date("2027-04-02T00:00:00Z");
@@ -87,9 +87,12 @@ describe("persistência da agenda", () => {
     ]).returning();
     try {
       expect((await eventsBetween(from, to)).map(event => event.id)).toEqual(expect.arrayContaining([personal.id, confirmed.id, pending.id]));
-      expect(await eventsBetween(from, to, { confirmedAppointmentsOnly: true })).toEqual([
+      const companyEvents = await eventsBetween(from, to, { appointmentsOnly: true });
+      expect(companyEvents).toHaveLength(2);
+      expect(companyEvents).toEqual(expect.arrayContaining([
         expect.objectContaining({ id: confirmed.id, appointmentId: inserted[0].id, editable: false }),
-      ]);
+        expect.objectContaining({ id: pending.id, appointmentId: inserted[1].id, editable: false }),
+      ]));
     } finally {
       await db.delete(appointments).where(eq(appointments.contactId, contactId));
       await db.delete(events).where(inArray(events.id, [personal.id, confirmed.id, pending.id]));

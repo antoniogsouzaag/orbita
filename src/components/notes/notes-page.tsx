@@ -89,7 +89,7 @@ export function NotesPage({ notes, selected, scope = "pessoal", archived = false
         <div className="flex gap-2 border-b border-border p-3">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar notas" className="h-9 pl-8" />
+            <Input aria-label="Buscar notas" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar notas" className="h-9 pl-8" />
           </div>
           <Button size="icon" variant="primary" onClick={() => start(async () => { const id = await createNote(undefined, undefined, scope, projectId); setMode("edit"); router.push(href(id)); })} aria-label="Nova nota"><Plus /></Button>
         </div>

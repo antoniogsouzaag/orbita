@@ -12,7 +12,7 @@ type Result = { id: string; type: "tarefa" | "nota" | "projeto" | "meta" | "vaul
 
 const ICONS = { tarefa: CheckSquare, nota: NotebookPen, projeto: FolderKanban, meta: Goal, vault: LibraryBig };
 
-export function CommandPalette({ open, onOpenChange, onQuickAdd, scope, onToggleSidebar }: { open: boolean; onOpenChange: (v: boolean) => void; onQuickAdd: (tab?: string) => void; scope: "pessoal" | "empresa"; onToggleSidebar: () => void }) {
+export function CommandPalette({ open, onOpenChange, onQuickAdd, scope, onToggleSidebar, onCloseAutoFocus }: { open: boolean; onOpenChange: (v: boolean) => void; onQuickAdd: (tab?: string) => void; scope: "pessoal" | "empresa"; onToggleSidebar: () => void; onCloseAutoFocus?: (event: Event) => void }) {
   const router = useRouter();
   const { setTheme, resolvedTheme } = useTheme();
   const [q, setQ] = React.useState("");
@@ -51,7 +51,7 @@ export function CommandPalette({ open, onOpenChange, onQuickAdd, scope, onToggle
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-[2px]" />
-        <D.Content className="fixed left-1/2 top-[12vh] z-[61] w-[calc(100vw-24px)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border border-border-strong bg-surface shadow-soft animate-in">
+        <D.Content onCloseAutoFocus={onCloseAutoFocus} className="fixed left-1/2 top-[12vh] z-[61] w-[calc(100vw-24px)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border border-border-strong bg-surface shadow-soft animate-in">
           <D.Title className="sr-only">Buscar</D.Title>
           <D.Description className="sr-only">Busque tarefas, notas, projetos, metas e notas do vault</D.Description>
           <Command shouldFilter={true} loop className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">

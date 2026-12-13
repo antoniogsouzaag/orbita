@@ -33,9 +33,9 @@ export function BooksPage({ books }: { books: Book[] }) {
           }}
           className="flex flex-wrap gap-2"
         >
-          <Input required value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Título" className="min-w-[180px] flex-1" />
-          <Input value={f.author} onChange={(e) => setF({ ...f, author: e.target.value })} placeholder="Autor" className="w-48" />
-          <Input inputMode="numeric" value={f.totalPages} onChange={(e) => setF({ ...f, totalPages: e.target.value })} placeholder="Páginas" className="w-28" />
+          <Input aria-label="Título do livro" required value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Título" className="min-w-[180px] flex-1" />
+          <Input aria-label="Autor do livro" value={f.author} onChange={(e) => setF({ ...f, author: e.target.value })} placeholder="Autor" className="w-48" />
+          <Input aria-label="Total de páginas" inputMode="numeric" value={f.totalPages} onChange={(e) => setF({ ...f, totalPages: e.target.value })} placeholder="Páginas" className="w-28" />
           <Button variant="primary"><Plus /> Adicionar</Button>
         </form>
       </Card>

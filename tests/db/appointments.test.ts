@@ -104,7 +104,7 @@ it("guards assistant-created events against reservations", async () => {
 });
 
 it("lists owner review data with canonical CRM identity and versioned review history", async () => {
-  const booked = await maiaAppointment(request("book", { start_at: "2026-11-05T12:00:00Z", mode: "in_person", subject: "Presencial", address: "Teste" }, "22222222-2222-4222-8222-222222222222"), now);
+  const booked = await maiaAppointment(request("book", { start_at: "2026-11-05T12:00:00Z", mode: "in_person", subject: "Presencial", address: "Teste, Rio Verde - GO" }, "22222222-2222-4222-8222-222222222222"), now);
   const cancelledId = (booked as { appointment: { id: string } }).appointment.id;
   await bookingService.ownerAppointment({ id: cancelledId, version: 1, operation: "cancel" }, now);
   const second = await maiaAppointment(request("book", { start_at: "2026-11-05T13:00:00Z", mode: "remote", subject: "Outra consulta" }, "33333333-3333-4333-8333-333333333333"), now);
@@ -122,7 +122,7 @@ it("shows one stable internal pending-review notification and removes it after r
  const first=await legacyPending(request("book",{start_at:"2026-11-05T12:00:00Z",mode:"in_person",subject:"Presencial",address:"Teste"},"22222222-2222-4222-8222-222222222222"),now);
  const id=(first as {appointment:{id:string}}).appointment.id;
  const notices=await loadNotifications("empresa");
- expect(notices.filter(n=>n.id===`appointment-${id}-v1`)).toMatchObject([{detail:"Presencial não confirmado — aprove com deslocamento ou rejeite",href:"/agenda/agendamentos",tone:"warning"}]);
+ expect(notices.filter(n=>n.id===`appointment-${id}-v1`)).toMatchObject([{detail:"Presencial não confirmado — aprove com deslocamento ou rejeite",href:`/agenda/agendamentos?id=${id}`,tone:"warning"}]);
  expect((await loadNotifications("empresa")).map(n=>n.id)).toEqual(notices.map(n=>n.id));
  await bookingService.ownerAppointment({id,version:1,operation:"reject"},now);
  expect((await loadNotifications("empresa")).filter(n=>n.id.startsWith("appointment-"))).toHaveLength(0);

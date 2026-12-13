@@ -17,6 +17,7 @@ import { CommandPalette } from "./command-palette";
 import { Logo } from "./logo";
 import { SETTINGS_ITEM, SHARED, SPACES, isActive, navigationHref, navigationSections, otherSpace, spaceOf, switchSpaceHref, type NavItem, type Space } from "./nav";
 import { QuickAdd } from "./quick-add";
+import { SidebarPanel } from "./sidebar-panel";
 import { SpeedDial } from "./speed-dial";
 import { storePreference, useScrolled, useStoredPreference } from "./browser-state";
 import { SPACE_SHORTCUT, isEditingTarget, isSidebarShortcut, isSpaceShortcut } from "./interactions";
@@ -103,6 +104,12 @@ export function AppShell({
   const { space, escopo } = useSpace(pathname);
   const location = { pathname, space, escopo };
   const sidebar = useStoredPreference("orbita:sidebar", "0") === "1";
+  const sidebarTrigger = React.useRef<HTMLButtonElement | null>(null);
+  const sidebarLayerTrigger = React.useRef<HTMLElement | null>(null);
+  const rememberSidebarFocus = React.useCallback(() => {
+    const active = document.activeElement;
+    sidebarLayerTrigger.current = active instanceof HTMLElement && active.closest("#workspace-sidebar") ? active : null;
+  }, []);
   const setSidebar = (value: boolean) => storePreference("orbita:sidebar", value ? "1" : "0");
   const [palette, setPalette] = React.useState(false);
   const [quick, setQuick] = React.useState<{ open: boolean; tab?: string }>({ open: false });
@@ -162,6 +169,7 @@ export function AppShell({
       if (e.key === "Escape" && !protectedEscapes.has(e) && !e.defaultPrevented && !document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"], [data-radix-popper-content-wrapper], [data-shell-layer="open"]')) storePreference("orbita:sidebar", "0");
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        if (!palette) rememberSidebarFocus();
         setPalette((v) => !v);
       }
       const typing = isEditingTarget(e.target);
@@ -175,19 +183,32 @@ export function AppShell({
       }
       if (!typing && !e.isComposing && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "c") {
         e.preventDefault();
+        rememberSidebarFocus();
         setQuick({ open: true, tab: "tarefa" });
       }
     };
     window.addEventListener("keydown", captureLayer, true);
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", captureLayer, true); window.removeEventListener("keydown", onKey); };
-  }, [space, pathname, router]);
+  }, [space, pathname, router, rememberSidebarFocus, palette]);
 
   const toggleSidebar = () => {
     setSidebar(!sidebar);
   };
 
-  const ctx = React.useMemo<Ctx>(() => ({ openPalette: () => setPalette(true), openQuickAdd: (tab) => setQuick({ open: true, tab }) }), []);
+  const ctx = React.useMemo<Ctx>(() => {
+    return {
+      openPalette: () => { rememberSidebarFocus(); setPalette(true); },
+      openQuickAdd: (tab) => { rememberSidebarFocus(); setQuick({ open: true, tab }); },
+    };
+  }, [rememberSidebarFocus]);
+  const restoreSidebarFocus = (event: Event) => {
+    const target = sidebarLayerTrigger.current;
+    if (sidebar && window.matchMedia("(max-width: 1023px)").matches && target?.isConnected) {
+      event.preventDefault();
+      target.focus({ preventScroll: true });
+    }
+  };
   // Início e Empresa têm capa: o topo fica transparente sobre a foto.
   const isJournal = pathname === "/jornal";
   const isHome = pathname === HOME_PATHS.pessoal || pathname === HOME_PATHS.empresa;
@@ -197,8 +218,9 @@ export function AppShell({
       <div className={cn("app-frame min-h-dvh", sidebar && !isJournal && "sidebar-open")}>
         <GlassFilter />
         {!isJournal && <Wallpaper url={wallpapers[space]} />}
-        {!isJournal && sidebar && <button className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] lg:hidden" aria-label="Fechar navegação" onClick={toggleSidebar} />}
-        {!isJournal && <Sidebar open={sidebar} {...location} name={name} avatar={avatar} onCollapse={toggleSidebar} onNavigate={() => { if (window.matchMedia("(max-width: 1023px)").matches) setSidebar(false); }} onSearch={ctx.openPalette} onQuick={() => ctx.openQuickAdd("tarefa")} />}
+        {!isJournal && <SidebarPanel open={sidebar} onOpenChange={setSidebar} triggerRef={sidebarTrigger}>
+          <Sidebar open={sidebar} {...location} name={name} avatar={avatar} onCollapse={toggleSidebar} onNavigate={() => { if (window.matchMedia("(max-width: 1023px)").matches) setSidebar(false); }} onSearch={ctx.openPalette} onQuick={() => ctx.openQuickAdd("tarefa")} />
+        </SidebarPanel>}
 
         {!isJournal && <header
           className={cn(
@@ -212,7 +234,7 @@ export function AppShell({
                 <Logo className="size-7" />
                 <span className="hidden text-[13px] font-semibold uppercase tracking-[0.22em] sm:inline">Órbita</span>
               </Link>
-            <button onClick={toggleSidebar} className={cn("rounded-lg p-1.5 transition hover:bg-white/10", sidebar && "hidden", isHome && !scrolled ? "text-white/70 hover:text-white" : "text-muted hover:text-fg")} aria-label="Alternar barra lateral" aria-keyshortcuts="'" aria-expanded={sidebar} aria-controls="workspace-sidebar">
+            <button ref={sidebarTrigger} onClick={toggleSidebar} className={cn("rounded-lg p-1.5 transition hover:bg-white/10", sidebar && "hidden", isHome && !scrolled ? "text-white/70 hover:text-white" : "text-muted hover:text-fg")} aria-label="Alternar barra lateral" aria-keyshortcuts="'" aria-expanded={sidebar} aria-controls="workspace-sidebar">
               <PanelLeft className="size-[18px]" />
             </button>
             <div className="ml-auto flex items-center gap-1.5">
@@ -240,9 +262,9 @@ export function AppShell({
         <main className={cn("shell-main pb-32", !isHome && !isJournal && "shell-page pt-20")}>{children}</main>
 
         <Dock key={`${pathname}:${space}`} {...location} hidden={sidebar && !isJournal} onQuick={(tab) => ctx.openQuickAdd(tab)} />
-        <CommandPalette key={`${palette}:${space}`} open={palette} onOpenChange={setPalette} onQuickAdd={ctx.openQuickAdd} scope={space} onToggleSidebar={toggleSidebar} />
+        <CommandPalette key={`${palette}:${space}`} open={palette} onOpenChange={setPalette} onQuickAdd={ctx.openQuickAdd} scope={space} onToggleSidebar={toggleSidebar} onCloseAutoFocus={restoreSidebarFocus} />
         <div id="shell-overlays" />
-        <QuickAdd scope={space} key={`${quick.open}:${quick.tab}:${space}`} open={quick.open} tab={quick.tab} projects={projects.filter((project) => (project.area ?? "pessoal") === space)} onOpenChange={(open) => setQuick((q) => ({ ...q, open }))} />
+        <QuickAdd scope={space} key={`${quick.open}:${quick.tab}:${space}`} open={quick.open} tab={quick.tab} projects={projects.filter((project) => (project.area ?? "pessoal") === space)} onOpenChange={(open) => setQuick((q) => ({ ...q, open }))} onCloseAutoFocus={restoreSidebarFocus} />
       </div>
     </ShellContext.Provider>
   );
