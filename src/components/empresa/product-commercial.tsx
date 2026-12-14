@@ -61,6 +61,17 @@ function SummaryBody({ data }: { data: CrmAggregateSummary }) {
       { label: "Pagamentos sem contato · mês", value: data.pagamentos_sem_contato_mes },
       { label: "Tarefas CRM vencidas", value: data.tarefas?.vencidas },
     ]} />
+    {(data.pagamentos_sem_data ?? 0) > 0 && <p className="text-xs text-warning">Pagamentos sem data · {data.pagamentos_sem_data}{data.receita_sem_data != null && <> ({brl(data.receita_sem_data)})</>}. Incluídos só no acumulado.</p>}
+    {data.testes_encerrados_por_ativacao && data.produto === "barberias" && <div className="space-y-2">
+      <h3 className="text-[13px] font-medium">Testes encerrados por etapa de uso</h3>
+      <Metrics compact items={[
+        { label: "Só cadastro", value: data.testes_encerrados_por_ativacao.cadastrada },
+        { label: "Agenda pronta sem reserva", value: data.testes_encerrados_por_ativacao.configurada },
+        { label: "Primeira reserva", value: data.testes_encerrados_por_ativacao.primeira_reserva },
+        { label: "Sem informação", value: data.testes_encerrados_por_ativacao.sem_registro },
+      ]} />
+      <p className="text-[11px] text-muted">O último marco conhecido ajuda a revisar o produto. Não comprova pagamento nem autorização de contato.</p>
+    </div>}
     <details className="text-[11px] text-muted"><summary className="cursor-pointer">Critérios dos indicadores</summary><p className="mt-2">Pagantes identificados são contatos distintos com pagamento BRL de saldo positivo no mês; não equivalem a assinaturas vigentes nem a todos os usuários do app. Etapa Cliente é a classificação comercial do CRM; não comprova pagamento ou cobrança atual. Não é inferida de trial ou conta ativa.{data.hoje && <> Data de referência do resumo: {data.hoje}.</>}</p></details>
     <p className="text-[11px] text-muted">Recebimentos após devoluções e contestações, antes de taxas e tributos. Não comprovam liquidação bancária.</p>
     <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
@@ -105,7 +116,12 @@ function EmailBody({ data }: { data: CrmEmailFunnel }) {
       </div>
     </div>
     <dl className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-border pt-3 text-xs">{Object.entries(EMAIL_LABELS).map(([key, label]) => <div key={key} className="flex gap-1.5"><dt className="text-muted">{label}</dt><dd className="font-medium tabular-nums">{totals?.[key as keyof typeof EMAIL_LABELS] ?? "—"}</dd></div>)}</dl>
-    <p className="text-[11px] text-muted">Taxas sem denominador disponível aparecem como —, nunca como 0%. Entrega usa enviados; as demais usam entregues.</p>
+    {(totals?.entregues_com_data != null || totals?.sinais_sem_entrega != null || data.falhas_temporarias != null) && <Metrics compact items={[
+      { label: "Entregues com data", value: totals?.entregues_com_data },
+      { label: "Sinais sem entrega confirmada", value: totals?.sinais_sem_entrega },
+      { label: "Temporárias entre as falhas", value: data.falhas_temporarias },
+    ]} />}
+    <p className="text-[11px] text-muted">Taxas sem denominador disponível aparecem como —, nunca como 0%. Entrega usa enviados. As demais usam entregues.{totals?.sinais_sem_entrega != null && " Os sinais sem entrega aparecem nas contagens brutas e ficam fora das taxas."}</p>
     <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted"><div><dt className="inline">Campanhas: </dt><dd className="inline tabular-nums">{data.campanhas ?? "—"}</dd></div><div><dt className="inline">Respostas recebidas (inbound): </dt><dd className="inline tabular-nums">{data.respostas_recebidas ?? "—"}</dd></div></dl>
     <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-xs font-medium">Categorias e origens de envio</summary><div className="mt-3 max-h-72 space-y-3 overflow-auto">
     {!!data.por_categoria && <div className="overflow-x-auto"><table className="w-full text-left text-xs"><caption className="mb-2 text-left text-muted">Categorias retornadas pelo CRM</caption><thead className="text-faint"><tr><th className="py-2 font-normal">Categoria</th><th className="font-normal">Enviados</th><th className="font-normal">Entregues</th><th className="font-normal">Respostas</th></tr></thead><tbody>{CRM_EMAIL_CATEGORIES.filter((category) => data.por_categoria?.[category]).map((category) => <tr key={category} className="border-t border-border"><th className="py-2 font-normal">{category}</th><td>{data.por_categoria?.[category]?.enviados ?? "—"}</td><td>{data.por_categoria?.[category]?.entregues ?? "—"}</td><td>{data.por_categoria?.[category]?.respostas ?? "—"}</td></tr>)}</tbody></table></div>}

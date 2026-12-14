@@ -142,3 +142,29 @@ it('prioridades e resumo repassam testes encerrados por etapa de uso quando o CR
   call.mockResolvedValue({ ...summary, ativacao_no_produto: groups, testes_encerrados_por_ativacao: groups });
   expect(await crmCommercialSummary({ produto: 'barberias' })).toMatchObject({ status: 'ok', data: { testes_encerrados_por_ativacao: groups } });
 });
+
+describe("conciliação sem nomes livres", () => {
+  it("soma só campos completos dos grupos ocultos, sem duplicar o total nem propagar rótulos", async () => {
+    const { crmSummarySchema } = await import("@/lib/crm-aggregates");
+    const data = crmSummarySchema.parse({ clientes: 3, pagamentos_sem_data: 1, receita_sem_data: 100.15,
+      totais_sem_slug: { clientes: 999 }, por_produto: {
+        barberias: { clientes: 1 }, sem_produto: { novos_30d: 14 },
+        "Produto Antigo": { clientes: 1, novos_30d: 6, oportunidades_abertas: 1, base_prospeccao: 0 },
+        "privado@example.invalid": { clientes: 1, novos_30d: 7, base_prospeccao: -1, pessoal: "omitir" },
+      } });
+    expect(data).toMatchObject({ clientes: 3, pagamentos_sem_data: 1, receita_sem_data: 100.15, agrupamentos_sem_slug: 2 });
+    expect(data.totais_sem_slug).toEqual({ clientes: 2, novos_30d: 13 });
+    expect(data.por_produto).toEqual({ barberias: { clientes: 1 }, sem_produto: { novos_30d: 14 } });
+    expect(JSON.stringify(data)).not.toMatch(/privado|Produto Antigo|omitir|999/);
+    const spoofed = crmSummarySchema.parse({ clientes: 0, totais_sem_slug: { clientes: 9 }, agrupamentos_sem_slug: 1 });
+    expect(spoofed.totais_sem_slug).toBeUndefined();
+    expect(spoofed.agrupamentos_sem_slug).toBeUndefined();
+    expect(crmSummarySchema.parse({ por_produto: { "A B": { clientes: Number.MAX_SAFE_INTEGER }, "C D": { clientes: 1 } } }).totais_sem_slug).toBeUndefined();
+  });
+  it("separa recibos de entrega de aberturas conflitantes", async () => {
+    const { crmEmailSchema } = await import("@/lib/crm-aggregates");
+    const total = { enviados: 23, entregues: 17, entregues_com_data: 17, falhas: 6, sinais_sem_entrega: 1 };
+    expect(crmEmailSchema.parse({ total: { ...total, texto: "privado" }, falhas_temporarias: 3 })).toEqual({ total, falhas_temporarias: 3 });
+    expect(crmEmailSchema.safeParse({ total: { sinais_sem_entrega: -1 } }).success).toBe(false);
+  });
+});

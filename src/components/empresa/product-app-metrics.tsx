@@ -122,6 +122,7 @@ function AccountMetrics({ data, result }: { data: ProductMetrics; result: Produc
   ];
   const total = m.accounts;
   const funnel = data.activationFunnel;
+  const cohort = data.bookingCohort;
   return <Card className="overflow-hidden">
     <Header title="Uso, contas e assinatura" result={result} />
     <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -144,6 +145,12 @@ function AccountMetrics({ data, result }: { data: ProductMetrics; result: Produc
       ].map(row => ({ ...row, display: `${row.value.toLocaleString("pt-BR")} / ${total.toLocaleString("pt-BR")}`, tone: "accent" as const }))} /></div>
       <p className="mt-2 text-[11px] text-muted">Estoque atual, com etapas na mesma unidade e filiais consolidadas. Não é conversão de campanha, coorte ou período.</p>
     </details>}
+    {cohort && <section className="space-y-1.5 border-t border-border px-4 py-3">
+      <h3 className="text-sm font-medium">Primeira reserva em até 7 dias</h3>
+      <p className="text-xs text-muted">Contas criadas nos últimos 30 dias · {num(cohort.accounts)}. Ainda em observação · {num(cohort.observingAccounts)}.</p>
+      <p className="text-sm font-semibold tabular-nums">{cohort.rate === null ? "Sem contas com 7 dias completos" : <>{num(cohort.firstAppointmentWithin7d)} de {num(cohort.maturedAccounts)} com 7 dias completos · {cohort.rate.toLocaleString("pt-BR", { style: "percent", maximumFractionDigits: 1 })}</>}</p>
+      <p className="text-[11px] text-muted">De {when(cohort.from)} a {when(cohort.to)} em Brasília. O primeiro registro pode ser manual ou cancelado. Não comprova comparecimento ou pagamento.</p>
+    </section>}
     <Footer result={result} data={data} note="Conta ativa, cortesia, ativação e pagamento são medidas distintas." />
   </Card>;
 }

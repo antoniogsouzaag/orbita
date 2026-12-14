@@ -362,14 +362,14 @@ const crmLink = (label: string, path: string) => {
 export const crmResumo = {
   schema: crmSummaryInput,
   async run(input: z.infer<typeof crmSummaryInput> = {}): Promise<ActionResult> {
-    return { text: `CRM — resumo: ${JSON.stringify({ ...await crmCommercialSummary(input), coverage: input.produto ? crmCommercialNotes.coverage : "CRM inteiro. Contas não comprovam pagamento. Divisão por produto só usa slugs válidos; agrupamentos_sem_slug informa quantos rótulos legados ficaram fora da divisão, sem alterar os totais globais." })}` };
+    return { text: `CRM — resumo: ${JSON.stringify({ ...await crmCommercialSummary(input), coverage: input.produto ? crmCommercialNotes.coverage : "CRM inteiro. Contas não comprovam pagamento. Agrupamentos_sem_slug conta rótulos fora do padrão. Totais_sem_slug resume só as colunas completas desses grupos e já integra o total. Sem_produto é uma categoria separada. Receita sem data já integra a acumulada e fica fora dos meses." })}` };
   },
 };
 
 export const crmFunilEmails = {
   schema: crmEmailInput,
   async run(input: z.infer<typeof crmEmailInput> = {}): Promise<ActionResult> {
-    return { text: `CRM — funil de e-mails: ${JSON.stringify({ ...await crmEmailFunnel(input), observation: crmCommercialNotes.pixel, rates: "Entrega sobre enviados; abertura, clique e resposta sobre entregues. Sem denominador: null, nunca zero presumido." })}` };
+    return { text: `CRM — funil de e-mails: ${JSON.stringify({ ...await crmEmailFunnel(input), observation: crmCommercialNotes.pixel, rates: "Entrega sobre enviados. Abertura, clique e resposta usam entregues como base. Sinais sem entrega não comprovam recebimento. Falhas temporárias estão incluídas nas falhas quando informadas. Sem base, a taxa é nula." })}` };
   },
 };
 
