@@ -26,6 +26,8 @@ describe("origem administrativa e ORBE", () => {
     const body = JSON.parse(result.text);
     expect(body.coverage).toContain("users é equipe com login");
     expect(body.coverage).toContain("não comprovante de recebimento");
+    expect(body.coverage).toContain("status local de assinatura");
+    expect(body.coverage).toContain("subscriptionEvidence");
   });
   it("usa fonte fixa HTTPS e não permite redirect nem cache", async () => {
     expect(await productMetrics("barberias")).toMatchObject({ status: "ok", data: { metrics: { users: 8 } } });

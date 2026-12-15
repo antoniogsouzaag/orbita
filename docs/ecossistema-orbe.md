@@ -57,3 +57,7 @@ Decisões do GitHub (`decisao`) entram em Aguardando você; PR, execução e tri
 Incidentes abertos não expiram com a janela de gráficos nem são apagados por terem 30 dias. A leitura reserva uma amostra própria para pendências, além dos eventos recentes. Reenvios sequenciais da mesma URL de execução de workflow em 24 horas não criam outra falha; execuções diferentes continuam registradas. Não é deduplicação concorrente com garantia transacional. Logs informativos e auditoria têm retenção; batidas ausentes continuam visíveis. A marca de limpeza só é gravada após sucesso.
 
 Integrações exibe apenas conexões necessárias; o diagnóstico antigo de configuração foi removido da navegação. Remover o diagnóstico não desativa os monitores reais em Operação.
+
+### Conferência local da assinatura no Barberias
+
+`metrics.payingAccounts` é a contagem local por status da assinatura e pode incluir conta suspensa ou sem referência no provedor. Não comprova recebimento. A extensão opcional `subscriptionEvidence` (versão 1, base `current_active_status_and_local_history`) conta, entre esses mesmos registros, referências de cliente e assinatura preenchidas, histórico de fatura positiva até a consulta e a interseção dos dois grupos. Uma fatura pode ser de outra vigência. A ausência do bloco preserva o restante das métricas e indica que a conferência não está disponível. A projeção descarta campos adicionais e valida a consistência dos grupos. Nenhuma identificação ou valor é transmitido por este bloco.
