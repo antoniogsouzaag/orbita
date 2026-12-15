@@ -172,7 +172,7 @@ export async function checkTargets(targets: MonitorTarget[], force = false): Pro
 
 export type N8nInstance = { name: string; url: string; apiKey: string };
 export type N8nWorkflow = { id: string; name: string; active: boolean; updatedAt: string; tags: string[]; instance: string; documented: DocumentedAutomation | null };
-export type N8nExecution = { id: string; workflowId: string; workflowName: string; status: string; startedAt: string; stoppedAt: string | null; instance: string; url: string };
+export type N8nExecution = { mode?: string; id: string; workflowId: string; workflowName: string; status: string; startedAt: string; stoppedAt: string | null; instance: string; url: string };
 
 export function n8nInstances(): N8nInstance[] {
   try {
@@ -201,7 +201,7 @@ const workflowPageSchema = z.object({
 });
 const executionPageSchema = z.object({
   data: z.array(z.object({
-    id: z.string().min(1), workflowId: z.string().min(1), status: z.string().optional(),
+    id: z.string().min(1), workflowId: z.string().min(1), mode: z.string().optional().catch(undefined), status: z.string().optional(),
     startedAt: z.iso.datetime({ offset: true }), stoppedAt: z.iso.datetime({ offset: true }).nullable(),
   })),
   nextCursor: z.string().min(1).nullish(),

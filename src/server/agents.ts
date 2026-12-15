@@ -10,6 +10,8 @@ import { buildContext, contextToMarkdown } from "./context";
 import { liveOps, openResolvableOpsEvents, resolveOpsEvent } from "./ops-live";
 import { githubInbox } from "./github-inbox";
 import { stageLabel } from "@/lib/github-triage";
+import { executionCoverage } from "@/lib/execution-coverage";
+import { executionReceipts } from "./workflow-failures";
 import { n8nOverview, n8nInstanceSummary } from "./ops";
 import { availabilitySnapshot } from "@/lib/ops-freshness";
 import { opsEventSummary } from "@/lib/ops-events";
@@ -209,11 +211,16 @@ export function buildMcpServer(agent: AgentIdentity) {
     );
     server.registerTool(
       "automacoes_operacionais",
-      { title: "Automações e falhas", description: "Lê workflows ativos/inativos e falhas recentes das instâncias n8n conectadas. Não executa nem modifica workflows.", inputSchema: {}, annotations: READ_EXTERNAL },
+      { title: "Automações e falhas", description: "Lê os fluxos e compara até 25 falhas retidas por instância n8n com os alertas da Órbita. Não executa nem modifica workflows.", inputSchema: {}, annotations: READ_EXTERNAL },
       async () => run("automacoes_operacionais", "consultou automações e falhas", async () => {
         const overview = await n8nOverview();
         if (!overview.configured) return text("Instâncias n8n não configuradas na Órbita (N8N_INSTANCES).", true);
-        return text(overview.instances.map(instance => `${n8nInstanceSummary(instance)}\n${instance.errors.slice(0, 10).map(error => `- ${error.workflowName} · ${error.startedAt} · ${error.url}`).join("\n")}`).join("\n\n"));
+        const receipts = await executionReceipts(overview.instances.flatMap(inst => inst.errors)).catch(() => null);
+        const now = Date.now();
+        return text(overview.instances.map(instance => [
+          n8nInstanceSummary(instance),
+          ...executionCoverage(instance.errors, receipts, now),
+        ].join("\n")).join("\n\n"));
       }),
     );
     server.registerTool(

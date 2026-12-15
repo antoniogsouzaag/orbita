@@ -45,6 +45,7 @@ export function opsEventSummary<T extends Event>(events: T[], now: number): stri
     OPS_EVENT_COVERAGE,
     `Quedas de sites não resolvidas na amostra: ${classified.siteIncidents.length}${subjects(classified.siteIncidents)}.`,
     `Falhas de workflow na amostra: ${classified.recentWorkflows.length} nas últimas 24h; ${classified.pendingWorkflows.length} sem resolução registrada (inclui antigas)${subjects(classified.pendingWorkflows)}.`,
+    "A amostra cobre os registros da Órbita. Consulte automacoes_operacionais para comparar com falhas retidas pelo n8n.",
     `Outros alertas ou relatos de agentes não resolvidos na amostra: ${classified.otherAlerts.length}${subjects(classified.otherAlerts)}.`,
   ];
 }
