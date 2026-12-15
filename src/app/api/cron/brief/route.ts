@@ -1,3 +1,4 @@
+import { briefFailures } from "@/lib/brief-failure";
 import { buildBrief } from "@/server/brief";
 import { tokenMatches } from "@/lib/auth";
 import { runCron } from "@/server/cron-runs";
@@ -9,10 +10,16 @@ export const maxDuration = 60;
 export async function GET(req: Request) {
   if (!tokenMatches(req.headers.get("authorization")?.replace(/^Bearer\s+/i, ""), "CRON_SECRET")) return Response.json({ error: "unauthorized" }, { status: 401 });
   return runCron(req, "brief", async () => {
-    if (!telegramConfigured()) return { status: 503, retryable: true, body: { ok: false, error: "Telegram não configurado" } };
-    const brief = await buildBrief();
+    if (!telegramConfigured()) return { status: 503, retryable: true, failure: "configuration", body: { ok: false, error: briefFailures.configuration } };
+    let brief: string;
+    try {
+      brief = await buildBrief();
+    } catch {
+      return { status: 502, failure: "preparation", body: { ok: false, error: briefFailures.preparation } };
+    }
     if (!brief) return { body: { ok: true, skipped: true, reason: "nothing_actionable" } };
     const r = await sendTelegram(brief);
-    return { status: r.ok ? 200 : 502, body: r };
+    if (!r.ok) return { status: 502, failure: r.failure, body: { ok: false, error: r.error } };
+    return { body: { ok: true } };
   });
 }
