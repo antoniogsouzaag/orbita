@@ -88,6 +88,7 @@ describe("central dos agentes (MCP)", () => {
     const admin = await rpc(token, "tools/call", { name: "orbita_status_operacao", arguments: {} });
     const context = contextToMarkdown(await buildContext({ live: true }));
     for (const output of [JSON.stringify(regular.body), JSON.stringify(admin.body), context]) {
+      expect(output).toContain("automacoes_operacionais");
       expect(output).toContain("Quedas de sites não resolvidas na amostra: 1");
       expect(output).toContain("2 nas últimas 24h; 1 sem resolução registrada");
       expect(output).toContain("Outros alertas ou relatos de agentes não resolvidos na amostra: 1");
@@ -95,6 +96,55 @@ describe("central dos agentes (MCP)", () => {
       expect(output).toContain("Relato de agente");
     }
     await db.delete(opsEvents).where(eq(opsEvents.source, "fixture"));
+  });
+
+  it("concilia falhas retidas pelo n8n com registros por URL, sem criar ocorrências", async () => {
+    const db = await getDb();
+    const token = await createAgentToken("Amostra de falhas", ["status"]);
+    const url = "https://fonte.example/workflow/fluxo/executions/";
+    const data = [
+      { id: "1", workflowId: "fluxo", startedAt: new Date(Date.now() - 8_000).toISOString(), stoppedAt: null, mode: "webhook" },
+      { id: "2", workflowId: "fluxo", startedAt: new Date(Date.now() - 4_000).toISOString(), stoppedAt: null, mode: "manual" },
+      { id: "3", workflowId: "fluxo", startedAt: "2023-01-01T00:00:00Z", stoppedAt: null },
+    ];
+    const snapshot = data.map(e => ({ ...e, data: { message: "conteudo-nao-publico" } }));
+    const fn = vi.fn(async (path: string) => {
+      if (path.includes("/workflows?")) return Response.json({ data: [] });
+      if (path.includes("/executions?")) return Response.json({ data: [...snapshot, snapshot[0]], nextCursor: "next" });
+      throw new Error("rota de teste indisponível");
+    });
+    vi.stubEnv("N8N_INSTANCES", JSON.stringify([{ name: "Fonte A", url: "https://fonte.example", apiKey: "fixture-privada" }]));
+    vi.stubGlobal("fetch", fn);
+    const receipt = (id: string, source: string, resolvedAt: Date | null = null) => ({
+      kind: "workflow_error" as const, severity: "warning" as const, source, subject: "evento-nao-publico",
+      resolvedAt, detail: { executionUrl: url + id, message: "mensagem-privada" },
+    });
+    try {
+      await db.insert(opsEvents).values([
+        receipt("1", "fixture-n8n"),
+        receipt("1", "fixture-n8n", new Date()),
+        receipt("3", "n8n-api:https://fonte.example", new Date()),
+        { ...receipt("2", "fixture-n8n"), kind: "agente_alerta" },
+      ]);
+      const before = await db.select().from(opsEvents).orderBy(opsEvents.id);
+      const result = await rpc(token, "tools/call", { name: "automacoes_operacionais", arguments: {} });
+      const output = JSON.stringify(result.body);
+      expect(output).toContain("há mais páginas");
+      expect(output).toContain("2 iniciadas nas últimas 24h");
+      expect(output).toContain("1 com alerta vinculado");
+      expect(output).toContain("2 sem alerta correspondente");
+      expect(output).toContain("manual · sem alerta correspondente");
+      expect(output).toContain("webhook · alerta vinculado · resolvida");
+      expect(output).toContain("modo não informado · sem alerta correspondente · resolvida");
+      expect(output).not.toMatch(/evento-nao-publico|fixture-privada|mensagem-privada|conteudo-nao-publico/);
+      expect(fn.mock.calls.filter(([p]) => p.includes("/executions?"))).toHaveLength(1);
+      expect(await db.select().from(opsEvents).orderBy(opsEvents.id)).toEqual(before);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      await db.delete(opsEvents).where(eq(opsEvents.source, "fixture-n8n"));
+      await db.delete(opsEvents).where(eq(opsEvents.source, "n8n-api:https://fonte.example"));
+    }
   });
 
   it("entrega o mesmo manual por ferramenta, resource e prompt sem ampliar permissões", async () => {

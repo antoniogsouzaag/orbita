@@ -19,3 +19,11 @@ O gráfico soma apenas os registros presentes nos seus 14 dias de calendário. A
 Uma linha de `Automações Ativas` pode conter vários IDs separados por vírgula, ponto e vírgula ou quebra HTML. `ids` preserva todos; `id` mantém o primeiro por compatibilidade. A comparação exige vínculo de instância pelo hostname documentado, pelo nome exato do ambiente ou pelo identificador VPS. IDs de outro runtime não comprovam documentação do workflow n8n.
 
 Documentado, configurado, consultado, executado e resultado verificado continuam sendo estados distintos. As consultas não criam recibos de execução nem demonstram que o alerta global recebeu todas as falhas.
+
+## Falhas retidas e alertas vinculados
+
+A amostra de `status_ao_vivo` vem dos registros da Órbita. A consulta `automacoes_operacionais` lê uma página de até 25 erros por instância. Só quando há erros, uma única leitura adicional procura o endereço exato de cada execução entre os eventos `workflow_error` disponíveis, inclusive fora da janela do painel. URLs de instâncias diferentes não se confundem. Sem endereço ou com endereço divergente, não há prova de vínculo. A retenção da origem e a da Órbita podem ser diferentes.
+
+O resumo considera a página inteira depois de deduplicar as execuções. Mostra até dez linhas por instância, mais recentes primeiro. O recorte de 24 horas considera o início da execução e separa o modo manual conhecido. Um modo ausente ou inesperado fica sem classificação. A ausência de ocorrência correspondente não prova que um aviso falhou, nem que alguém o recebeu ou leu.
+
+Um registro criado na resolução direta (`n8n-api:`) permite reconhecer a resolução, mas sozinho não comprova recebimento pelo coletor. Se a comparação estiver indisponível, as falhas da origem permanecem visíveis sem contagem de vínculos. Não se lê o conteúdo dos alertas ou das execuções para a comparação. A consulta não grava incidentes, não emite alertas e não reexecuta fluxos.
