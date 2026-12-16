@@ -1,4 +1,5 @@
 import "server-only";
+import { readBriefFailure, type BriefFailure } from "@/lib/brief-failure";
 import { and, eq, like, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { getDb } from "@/db";
@@ -7,7 +8,13 @@ import { tokenMatches } from "@/lib/auth";
 import { INTERNAL_CRONS, scheduledAt, type CronJob } from "@/lib/internal-cron";
 
 /** Última execução de uma rotina. Guarda só o desfecho: nunca a resposta nem o erro. */
-export type CronRun = { at: string; ok: boolean; status: number; ms: number; lastOkAt: string | null };
+type BriefResult = "accepted" | "nothing_actionable";
+function briefResult(job: string, ok: boolean, value: unknown): BriefResult | undefined {
+  if (job !== "brief" || !ok) return;
+  if (value === "accepted" || value === "nothing_actionable") return value;
+}
+
+export type CronRun = { at: string; ok: boolean; status: number; ms: number; lastOkAt: string | null; failure?: BriefFailure; result?: BriefResult };
 
 const PREFIX = "cron-run:";
 const JOBS = new Set<string>(INTERNAL_CRONS.map((c) => c.job));
@@ -20,7 +27,9 @@ export async function cronRuns(): Promise<Partial<Record<CronJob, CronRun>>> {
     const job = row.key.slice(PREFIX.length);
     const value = row.value as Partial<CronRun> | null;
     if (JOBS.has(job) && value && typeof value.at === "string") {
-      runs[job as CronJob] = { at: value.at, ok: value.ok === true, status: Number(value.status) || 0, ms: Number(value.ms) || 0, lastOkAt: typeof value.lastOkAt === "string" ? value.lastOkAt : null };
+      const failure = job === "brief" && !value.ok ? readBriefFailure(value.failure) : undefined;
+      const result = briefResult(job, value.ok === true, value.result);
+      runs[job as CronJob] = { ...(failure && { failure }), ...(result && { result }), at: value.at, ok: value.ok === true, status: Number(value.status) || 0, ms: Number(value.ms) || 0, lastOkAt: typeof value.lastOkAt === "string" ? value.lastOkAt : null };
     }
   }
   return runs;
@@ -28,12 +37,15 @@ export async function cronRuns(): Promise<Partial<Record<CronJob, CronRun>>> {
 
 export async function recordCronRun(job: CronJob, run: Omit<CronRun, "lastOkAt">, previous?: CronRun) {
   const db = await getDb();
-  const value: CronRun = { ...run, lastOkAt: run.ok ? run.at : previous?.lastOkAt ?? null };
+  const failure = job === "brief" && !run.ok ? readBriefFailure(run.failure) : undefined;
+  const { at, ok, status, ms } = run;
+  const result = briefResult(job, ok, run.result);
+  const value: CronRun = { at, ok, status, ms, ...(failure && { failure }), ...(result && { result }), lastOkAt: run.ok ? run.at : previous?.lastOkAt ?? null };
   await db.insert(settings).values({ key: `${PREFIX}${job}`, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
 }
 
 // Retry is explicit: a timeout or an unknown provider result must not repeat a side effect.
-type CronOutcome = { status?: number; body: Record<string, unknown>; retryable?: boolean };
+type CronOutcome = { status?: number; body: Record<string, unknown>; retryable?: boolean; failure?: BriefFailure; result?: BriefResult };
 
 /**
  * Entrada única das rotas /api/cron/*: confere o CRON_SECRET, executa e registra o desfecho.
@@ -72,7 +84,7 @@ export async function runCron(req: Request, job: CronJob, work: () => Promise<Cr
   }
   const status = outcome.status ?? 200;
   try {
-    await recordCronRun(job, { at: startedAt.toISOString(), ok: status < 400, status, ms: Date.now() - startedAt.getTime() }, previous);
+    await recordCronRun(job, { at: startedAt.toISOString(), ok: status < 400, status, ms: Date.now() - startedAt.getTime(), failure: outcome.failure, result: outcome.result }, previous);
     if (scheduled) await db.update(settings).set({ value: {
       state: status < 400 ? "done" : outcome.retryable ? "retryable" : "unknown", claimId, at: startedAt.toISOString(), status,
     } }).where(and(eq(settings.key, key), sql`${settings.value}->>'claimId' = ${claimId}`));
