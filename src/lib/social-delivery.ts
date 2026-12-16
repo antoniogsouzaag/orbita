@@ -13,7 +13,7 @@ const norm = (s: string) => s.trim().toUpperCase();
 // Retira só a pontuação e os adornos finais. Percorre caracteres inteiros, inclusive emojis.
 function semAdorno(link: string): string {
   const chars = Array.from(link);
-  while (chars.length && /[.,;:!?…*~\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]/u.test(chars[chars.length - 1])) {
+  while (chars.length && /[.,;:!?…*~\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\uFE0F\u200D]/u.test(chars[chars.length - 1])) {
     chars.pop();
   }
   return chars.join("");

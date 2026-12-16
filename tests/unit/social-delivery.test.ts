@@ -54,6 +54,18 @@ describe("auditoria de entregas", () => {
 
 describe("limites do destino da entrega", () => {
   const antigo = "wa.me/556493259857";
+  it("aceita bandeiras regionais sem remover dígitos, letras ou parte de outro endereço", () => {
+    for (let a = 0x1f1e6; a <= 0x1f1ff; a++) {
+      for (let b = 0x1f1e6; b <= 0x1f1ff; b++) {
+        const bandeira = String.fromCodePoint(a, b);
+        expect(hasOldAgLabsWhatsApp(antigo + bandeira)).toBe(true);
+        expect(hasOldAgLabsWhatsApp("_https://" + antigo + "_!" + bandeira + "👍")).toBe(true);
+        expect(hasOldAgLabsWhatsApp("https://exemplo.invalid/?" + antigo + bandeira)).toBe(false);
+        expect(hasOldAgLabsWhatsApp(antigo + "1" + bandeira)).toBe(false);
+        expect(hasOldAgLabsWhatsApp(antigo + bandeira + "a")).toBe(false);
+      }
+    }
+  });
   it.each([antigo + "!👍", "https://" + antigo + "!👍🏽", antigo + "❤️", antigo + "🙋‍♀️",
     "_" + antigo + "_", "__https://" + antigo + "__", "👉_" + antigo + "_!👍", "_" + antigo + "._",
   ])("reconhece destino direto mesmo com destaque em %s", text => {
