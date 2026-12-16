@@ -75,6 +75,22 @@ describe("destino de falhas por instância", () => {
     expect(inspect({ activeVersionId: "v8" })).toBe("unknown");
     expect(inspect({ activeVersion: wf("outra", null, [trigger]).activeVersion })).toBe("unknown");
   });
+  it("exige dados coerentes na origem mesmo com um destino confirmado", () => {
+    for (const change of [
+      { activeVersion: null }, { activeVersionId: "v9" }, { isArchived: "false" },
+      { activeVersion: { workflowId: "a", versionId: "  ", nodes: [] }, activeVersionId: "  " },
+    ]) {
+      const index = errorRouteIndex();
+      index.record({ ...wf("a", "b"), ...change }); index.record(wf("b", null, [trigger]));
+      expect(index.route("a", false)).toBe("unknown");
+    }
+  });
+  it("mantém incerto o destino com arquivo ou tipo de nó inválido", () => {
+    for (const isArchived of [null, "", "false", 1]) expect(inspect({ isArchived })).toBe("unknown");
+    for (const type of [" ", " exemplo", trigger.type + " "]) {
+      expect(inspect(wf("fim", null, [trigger, { type }]))).toBe("unknown");
+    }
+  });
   it("considera gatilho, atividade, arquivo e dados incompletos", () => {
     expect(inspect({})).toBe("linked");
     expect(inspect({}, true)).toBe("linked");

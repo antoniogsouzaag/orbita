@@ -20,6 +20,10 @@ function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
+function validText(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.trim() === value;
+}
+
 function targetOf(settings: unknown): string | null | undefined {
   if (!object(settings)) return undefined;
   const ref = settings.errorWorkflow;
@@ -32,16 +36,16 @@ function publishedTrigger(w: Record<string, unknown>): Trigger {
   const version = w.activeVersion;
   let nodes: unknown;
   if (object(version)) {
-    if (version.workflowId !== w.id || typeof version.versionId !== "string" || !version.versionId ||
+    if (version.workflowId !== w.id || !validText(version.versionId) ||
         (w.activeVersionId !== undefined && version.versionId !== w.activeVersionId)) return "unknown";
     nodes = version.nodes;
-  } else if (version === undefined && typeof w.versionId === "string" && w.versionId && w.versionId === w.activeVersionId) {
+  } else if (version === undefined && validText(w.versionId) && w.versionId === w.activeVersionId) {
     nodes = w.nodes;
   }
   if (!Array.isArray(nodes)) return "unknown";
   let disabled = false, enabled = false;
   for (const node of nodes) {
-    if (!object(node) || typeof node.type !== "string" || !node.type) return "unknown";
+    if (!object(node) || !validText(node.type)) return "unknown";
     if (node.type !== "n8n-nodes-base.errorTrigger") continue;
     if (node.disabled === true) disabled = true;
     else if (node.disabled === false || node.disabled === undefined) enabled = true;
@@ -57,7 +61,7 @@ export function errorRouteIndex() {
   const ambiguous = new Set<string>();
   return {
     record(w: { id: string; active: boolean } & Record<string, unknown>) {
-      if (byId.has(w.id)) {
+      if (byId.has(w.id) || !validText(w.id) || (w.isArchived !== undefined && typeof w.isArchived !== "boolean")) {
         ambiguous.add(w.id);
         return;
       }
@@ -68,7 +72,7 @@ export function errorRouteIndex() {
     },
     route(id: string, partial: boolean): ErrorRoute {
       const origin = byId.get(id);
-      if (!origin || !origin.active || origin.archived || ambiguous.has(id) || origin.target === undefined) return "unknown";
+      if (!origin || !origin.active || origin.archived || origin.trigger === "unknown" || ambiguous.has(id) || origin.target === undefined) return "unknown";
       const ref = origin.target ?? id;
       const local = ref === id;
       if (!local && ambiguous.has(ref)) return "unknown";

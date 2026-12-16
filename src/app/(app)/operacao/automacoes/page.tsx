@@ -144,8 +144,8 @@ export default async function Page() {
         </Card>
       )}
 
-      {n8n.instances.some((instance) => !instance.workflowsAvailable || instance.workflowsPartial) && <Card className="p-4 text-[13px] text-warning">A consulta de workflows está incompleta em pelo menos uma instância. Os totais representam somente os dados carregados.</Card>}
-      {n8n.configured && !sourcesVerified && <Card className="p-4 text-[13px] text-warning">A consulta de falhas está indisponível ou tem mais páginas em pelo menos uma instância. Os registros exibidos são uma amostra; ausência de registros não confirma ausência de falhas.</Card>}
+      {n8n.instances.some((instance) => !instance.workflowsAvailable || instance.workflowsPartial) && <Card className="p-4 text-[13px] text-amber-800 dark:text-amber-300">A consulta de workflows está incompleta em pelo menos uma instância. Os totais representam somente os dados carregados.</Card>}
+      {n8n.configured && !sourcesVerified && <Card className="p-4 text-[13px] text-amber-800 dark:text-amber-300">A consulta de falhas está indisponível ou tem mais páginas em pelo menos uma instância. Os registros exibidos são uma amostra. Ainda pode haver outras falhas.</Card>}
       <WidgetBoard storageKey={n8n.configured ? "automacoes" : "automacoes-min"} items={items} panels={panels} />
 
       {n8n.configured && n8n.instances.map((inst) => (
@@ -155,7 +155,7 @@ export default async function Page() {
           {inst.executionsError && <Card className="p-4 text-[13px] text-danger">Falhas: {inst.executionsError}</Card>}
           {(inst.workflowsAvailable || inst.workflows.length > 0) && (
             <>
-              {inst.workflowsPartial && <Card className="p-4 text-[13px] text-warning">Inventário parcial: a API retornou mais páginas ou um cursor repetido. Os totais abaixo representam apenas os workflows carregados.</Card>}
+              {inst.workflowsPartial && <Card className="p-4 text-[13px] text-amber-800 dark:text-amber-300">A consulta ficou incompleta. Os totais consideram apenas os fluxos carregados.</Card>}
               {inst.workflows.some(w => w.active) && (
                 <p className="text-[13px] leading-relaxed text-muted">
                   {routeSummary(inst.workflows, inst.workflowsPartial || !inst.workflowsAvailable)}
@@ -179,21 +179,25 @@ export default async function Page() {
 function WorkflowTable({ url, rows, documentationAvailable, bare = false }: { url: string; rows: Awaited<ReturnType<typeof n8nOverview>>["instances"][number]["workflows"]; documentationAvailable: boolean; bare?: boolean }) {
   const table = (
     <table className="w-full text-[13px]">
-      <thead><tr className="border-b border-border text-left text-[11.5px] text-faint"><th className="px-5 py-2.5 font-medium">Workflow</th><th className="px-3 py-2.5 font-medium">Estado</th><th className="hidden px-3 py-2.5 font-medium sm:table-cell">Vault</th><th className="px-5 py-2.5 text-right font-medium">Atualizado</th></tr></thead>
+      <thead><tr className="border-b border-border text-left text-[11.5px] text-muted"><th className="px-5 py-2.5 font-medium">Workflow</th><th className="hidden px-3 py-2.5 font-medium sm:table-cell">Estado</th><th className="hidden px-3 py-2.5 font-medium sm:table-cell">Vault</th><th className="hidden px-5 py-2.5 text-right font-medium sm:table-cell">Atualizado</th></tr></thead>
       <tbody>
         {[...rows].sort((a, b) => a.name.localeCompare(b.name)).map((w) => (
           <tr key={w.id} className="border-b border-border transition last:border-0 hover:bg-surface-2/60">
-            <td className="max-w-0 px-5 py-2.5">
-              <a href={`${url}/workflow/${encodeURIComponent(w.id)}`} target="_blank" rel="noreferrer" className="block truncate font-medium hover:underline">{w.name}</a>
+            <td className="max-w-0 px-4 py-3 sm:px-5 sm:py-2.5">
+              <a href={`${url}/workflow/${encodeURIComponent(w.id)}`} target="_blank" rel="noreferrer" className="block font-medium [overflow-wrap:anywhere] hover:underline">{w.name}</a>
+              <span className="mt-1 flex flex-wrap gap-x-2 text-[12px] text-muted sm:hidden">
+                <span>{w.active ? "Ativo" : "Inativo"}</span>
+                <span>Atualizado em {new Date(w.updatedAt).toLocaleDateString("pt-BR")}</span>
+              </span>
               {w.errorRoute && (
-                <span className={`mt-1 block text-[12px] leading-snug ${w.errorRoute === "internal" || w.errorRoute === "linked" ? "text-faint" : "text-warning"}`}>
+                <span className={`mt-1 block text-[12px] leading-snug ${w.errorRoute === "internal" || w.errorRoute === "linked" ? "text-muted" : "text-amber-800 dark:text-amber-300"}`}>
                   {routeLabels[w.errorRoute]}
                 </span>
               )}
             </td>
-            <td className="px-3 py-2.5">{w.active ? <span className="inline-flex items-center gap-1 text-[12px] text-success"><CheckCircle2 className="size-3.5" />ativo</span> : <span className="inline-flex items-center gap-1 text-[12px] text-faint"><CircleDashed className="size-3.5" />inativo</span>}</td>
-            <td className="hidden px-3 py-2.5 text-[12px] sm:table-cell">{!documentationAvailable ? <span className="text-faint">indisponível</span> : w.documented ? <span className="text-muted">documentado</span> : w.active ? <span className="text-warning">não documentado</span> : <span className="text-faint">—</span>}</td>
-            <td className="px-5 py-2.5 text-right text-[12px] tabular-nums text-faint">{new Date(w.updatedAt).toLocaleDateString("pt-BR")}</td>
+            <td className="hidden px-3 py-2.5 sm:table-cell">{w.active ? <span className="inline-flex items-center gap-1 text-[12px] text-emerald-800 dark:text-emerald-300"><CheckCircle2 className="size-3.5" />ativo</span> : <span className="inline-flex items-center gap-1 text-[12px] text-muted"><CircleDashed className="size-3.5" />inativo</span>}</td>
+            <td className="hidden px-3 py-2.5 text-[12px] sm:table-cell">{!documentationAvailable ? <span className="text-muted">indisponível</span> : w.documented ? <span className="text-muted">documentado</span> : w.active ? <span className="text-amber-800 dark:text-amber-300">não documentado</span> : <span className="text-muted">—</span>}</td>
+            <td className="hidden px-5 py-2.5 text-right text-[12px] text-muted tabular-nums sm:table-cell">{new Date(w.updatedAt).toLocaleDateString("pt-BR")}</td>
           </tr>
         ))}
       </tbody>
