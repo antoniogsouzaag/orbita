@@ -48,7 +48,7 @@ it("expõe lacunas financeiras e sinais sem contar duas vezes ou inferir permiss
   expect(render()).not.toMatch(/Pagamentos sem data|Temporárias entre as falhas|Testes encerrados por etapa/);
 });
 
-it("distingue duas categorias na mesma origem e preserva a compatibilidade com o CRM antigo", () => {
+it("distingue categorias na mesma origem e indica a cobertura", () => {
   const por_origem = [
     { origem: "site:aviso", categoria: "campanha" as const, produto: "barberias", enviados: 6 },
     { origem: "site:aviso", categoria: "transacional" as const, produto: null, enviados: 3 },
@@ -59,5 +59,16 @@ it("distingue duas categorias na mesma origem e preserva a compatibilidade com o
   expect(html).toContain("campanha · barberias");
   expect(html).toContain("transacional · Produto não exibido");
   expect(html.match(/site:aviso/g)).toHaveLength(2);
-  expect(render(summary, e)).toContain("até 15 grupos com maior volume");
+  expect(render(summary, { ...e, data: { ...e.data, por_origem: por_origem.slice(0, 1), grupos_de_origem: 1 } })).toContain("1 de 1 grupo<");
+});
+
+it("não atribui os envios de uma origem antiga à primeira categoria da lista", () => {
+  const frames = (["campanha", "automacao"] as const).map(categoria => render(summary, { ...emails,
+    data: { ...emails.data, por_origem: [{ origem: "site.comum", categoria, produto: "barberias", enviados: 2 }],
+      total: { enviados: 2 }, por_categoria: { campanha: { enviados: 1 }, automacao: { enviados: 1 } } },
+  }));
+  expect(frames[0]).toEqual(frames[1]);
+  expect(frames[0]).toContain("Agrupado apenas por origem");
+  expect(frames[0]).toContain("site.comum");
+  expect(frames[0]).not.toMatch(/ · barberias|Origem, categoria e produto/);
 });

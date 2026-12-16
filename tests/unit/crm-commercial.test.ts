@@ -189,6 +189,7 @@ describe("nomes de produtos nos relatórios", () => {
     const { crmEmailSchema } = await import("@/lib/crm-aggregates");
     const input = ["projeto-ficticio-sigiloso", "Confidencial", "BarberPro", "mecard", "sem_produto"];
     const data = crmEmailSchema.parse({
+      grupos_de_origem: input.length,
       por_origem: input.map((produto, index) => ({ origem: "teste-" + index, categoria: "transacional", enviados: index + 1, produto })),
     });
     expect(data.por_origem?.map(item => item.produto)).toEqual([null, null, "barberias", "mecard", null]);
@@ -217,4 +218,32 @@ it("aceita uma origem com dois-pontos só na gramática do registro de e-mails",
   expect(data.grupos_de_origem).toBe(19);
   expect(JSON.stringify(data)).not.toMatch(/privado|@|invalido/);
   expect(data.por_origem?.every(r => r.produto === null)).toBe(true);
+});
+
+it.each([undefined, 0])("não atribui a primeira categoria à origem antiga (contador %s)", async (grupos_de_origem) => {
+  const frames: unknown[] = [];
+  for (const [categoria, produto] of [["campanha", "barberias"], ["automacao", "mecard"]]) {
+    call.mockResolvedValue({ ...emails, produto: null, grupos_de_origem,
+      total: { enviados: 2 }, por_categoria: { campanha: { enviados: 1 }, automacao: { enviados: 1 } },
+      por_origem: [{ origem: "site.comum", enviados: 2, categoria, produto }],
+    });
+    const result = await crmEmailFunnel({});
+    expect(result.status).toBe("ok");
+    const projection = JSON.parse(JSON.stringify(result.data));
+    expect(projection.por_origem).toEqual([{ origem: "site.comum", enviados: 2 }]);
+    expect(projection.agrupamento_legado).toBe("somente_origem");
+    expect(projection.grupos_de_origem).toBeUndefined();
+    expect(projection.por_categoria).toEqual({ campanha: { enviados: 1 }, automacao: { enviados: 1 } });
+    frames.push(projection);
+  }
+  expect(frames[0]).toEqual(frames[1]);
+});
+
+it("mantém os filtros explícitos e o total quando a origem antiga cobre um só produto", async () => {
+  call.mockResolvedValue({ ...emails, categoria: "campanha",
+    por_origem: [{ origem: "site.comum", enviados: 5, categoria: "campanha", produto: "barberias" }],
+  });
+  const result = await crmEmailFunnel({ produto: "barberias", categoria: "campanha" });
+  expect(result).toMatchObject({ status: "ok", data: { produto: "barberias", categoria: "campanha", total: emails.total } });
+  expect(JSON.stringify(result.data?.por_origem)).not.toMatch(/campanha|barberias/);
 });

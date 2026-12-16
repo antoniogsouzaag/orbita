@@ -92,6 +92,7 @@ function SummaryBody({ data }: { data: CrmAggregateSummary }) {
 
 function EmailBody({ data }: { data: CrmEmailFunnel }) {
   const totals = data.total;
+  const grouped = data.grupos_de_origem !== undefined && data.grupos_de_origem >= (data.por_origem?.length ?? 0);
   const rates = [
     { label: "Entrega / enviados", value: totals?.taxa_entrega, base: totals?.enviados },
     { label: "Abertura / entregues", value: totals?.taxa_abertura, base: totals?.entregues },
@@ -128,19 +129,19 @@ function EmailBody({ data }: { data: CrmEmailFunnel }) {
     {!!data.por_origem?.length && <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
         <caption className="mb-3 text-left font-medium">
-          Origens de envio · {data.grupos_de_origem === undefined
-            ? "até 15 grupos com maior volume"
-            : [data.por_origem.length, "de", data.grupos_de_origem, "grupos"].join(" ")}
+          Origens de envio · {!grouped
+            ? "Agrupado apenas por origem · até 15 origens"
+            : [data.por_origem.length, "de", data.grupos_de_origem, data.grupos_de_origem === 1 ? "grupo" : "grupos"].join(" ")}
         </caption>
         <thead className="text-faint">
-          <tr>{["Origem e categoria", "Enviados", "Entregues", "Respostas", "Falhas", "Descadastros"].map(label =>
+          <tr>{[grouped ? "Origem, categoria e produto" : "Origem", "Enviados", "Entregues", "Respostas", "Falhas", "Descadastros"].map(label =>
             <th scope="col" className="py-2 pr-3 font-normal" key={label}>{label}</th>)}</tr>
         </thead>
         <tbody>{data.por_origem.map((source, i) =>
           <tr key={JSON.stringify([source.origem, source.categoria, source.produto, i])} className="border-t border-border">
             <th scope="row" className="max-w-52 break-words py-3 pr-3 font-normal">
               {source.origem}
-              <span className="block text-[11px] text-muted">{source.categoria} · {source.produto ?? "Produto não exibido"}</span>
+              {grouped && <span className="block text-[11px] text-muted">{source.categoria} · {source.produto ?? "Produto não exibido"}</span>}
             </th>
             <td>{source.enviados ?? "—"}</td><td>{source.entregues ?? "—"}</td>
             <td>{source.respostas ?? "—"}</td><td>{source.falhas ?? "—"}</td>
