@@ -17,6 +17,18 @@ export function crmProductKey(value?: string | null) {
   return key === "barberpro" ? "barberias" : key || undefined;
 }
 
+// Só nomes de catálogo saem de um agrupamento automático. O filtro explícito
+// continua aceitando os códigos legados e validando o produto devolvido pelo CRM.
+const aggregateProducts = new Set([
+  "aglabs", "aglabs-app", "mecard", "viajeki", "members", "vibekit", "barberias",
+  "localsite", "local-site", "desenvolvimento_web", "desenvolvimento-web", "atendente_ia",
+]);
+function sourceProduct(value: unknown) {
+  if (value == null) return value;
+  const key = typeof value === "string" ? crmProductKey(value) : undefined;
+  return key && aggregateProducts.has(key) ? key : null;
+}
+
 const count = z.number().int().nonnegative();
 const amount = z.number().finite();
 const counts = <T extends string>(keys: readonly T[]) => z.object(Object.fromEntries(keys.map((key) => [key, count.optional()])) as Record<T, z.ZodOptional<typeof count>>);
@@ -42,7 +54,8 @@ function safeProductGroups(raw: unknown) {
   const valid: [string, unknown][] = [];
   const hidden: unknown[] = [];
   for (const [name, group] of Object.entries(groups)) {
-    if (/^[a-z0-9][a-z0-9_-]{1,59}$/.test(name)) valid.push([name, group]);
+    // Não fundir a chave legada e sua sucessora, que podem coexistir em bases antigas.
+    if (name === "sem_produto" || name === "barberpro" || aggregateProducts.has(name)) valid.push([name, group]);
     else hidden.push(group);
   }
   // Só somar uma coluna quando todos os grupos ocultos a informam. Nunca propagar seus nomes.
@@ -79,7 +92,7 @@ export const crmEmailTotalsSchema = z.object({
   falhas: count.optional(), descadastros: count.optional(),
   taxa_entrega: rate, taxa_abertura: rate, taxa_clique: rate, taxa_resposta: rate,
 });
-const crmEmailSourceSchema = crmEmailTotalsSchema.extend({ origem: z.string().max(200).regex(/^[a-z0-9][a-z0-9._-]*$/i), categoria: z.enum(CRM_EMAIL_CATEGORIES), produto: crmProductSchema.nullish() });
+const crmEmailSourceSchema = crmEmailTotalsSchema.extend({ origem: z.string().max(200).regex(/^[a-z0-9][a-z0-9._-]*$/i), categoria: z.enum(CRM_EMAIL_CATEGORIES), produto: z.preprocess(sourceProduct, crmProductSchema.nullish()) });
 export const crmEmailSchema = z.object({
   consultado_em: z.iso.datetime().optional(), ultima_mensagem_em: z.iso.datetime({ offset: true }).transform(value => new Date(value).toISOString()).nullable().optional(),
   falhas_temporarias: count.optional(), aguardando_entrega: count.optional(), entregues_sem_resposta: count.optional(), agendados_na_janela: count.optional(),

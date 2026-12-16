@@ -172,7 +172,7 @@ function CrmBody({ crm }: { crm: Extract<EmpresaData["crm"], { ok: true }> }) {
       {(s.pagamentos_sem_data ?? 0) > 0 && <p className="text-xs text-warning">Pagamentos sem data · {s.pagamentos_sem_data}{s.receita_sem_data != null && <> ({brl(s.receita_sem_data)})</>}. Já entram no acumulado e ficam fora dos meses. Conferir no extrato.</p>}
       {((s.agrupamentos_sem_slug ?? 0) > 0 || (s.por_produto?.sem_produto?.novos_30d ?? 0) > 0) && <p className="text-xs text-muted">
         Novos em 30 dias com produto a conferir · sem produto {s.por_produto?.sem_produto?.novos_30d ?? "—"}
-        {(s.agrupamentos_sem_slug ?? 0) > 0 && <> · categoria fora do padrão {s.totais_sem_slug?.novos_30d ?? "—"} ({s.agrupamentos_sem_slug} grupos)</>}. Já incluídos no total.
+        {(s.agrupamentos_sem_slug ?? 0) > 0 && <> · fora do catálogo {s.totais_sem_slug?.novos_30d ?? "—"} ({s.agrupamentos_sem_slug} grupos)</>}. Já incluídos no total.
       </p>}
       <div className="space-y-1.5">
         {FUNNEL.map((k) => (

@@ -168,3 +168,39 @@ describe("conciliação sem nomes livres", () => {
     expect(crmEmailSchema.safeParse({ total: { sinais_sem_entrega: -1 } }).success).toBe(false);
   });
 });
+
+describe("nomes de produtos nos relatórios", () => {
+  it("oculta texto livre mesmo que pareça um código sem perder o número de fichas", async () => {
+    const { crmSummarySchema } = await import("@/lib/crm-aggregates");
+    const data = crmSummarySchema.parse({
+      clientes: 11, receita_sem_data: 100, por_produto: {
+        barberias: { clientes: 1 }, barberpro: { clientes: 1 }, sem_produto: { clientes: 2 },
+        "projeto-ficticio-sigiloso": { clientes: 3 }, "_texto_livre_1": { clientes: 4 },
+      },
+    });
+    expect(Object.keys(data.por_produto ?? {})).toEqual(["barberias", "barberpro", "sem_produto"]);
+    expect(data.agrupamentos_sem_slug).toBe(2);
+    expect(data.totais_sem_slug).toEqual({ clientes: 7 });
+    expect(data.receita_sem_data).toBe(100);
+    expect(JSON.stringify(data)).not.toMatch(/sigiloso|texto_livre/);
+  });
+
+  it("mantém as quantidades por origem e omite os produtos que não fazem parte do catálogo", async () => {
+    const { crmEmailSchema } = await import("@/lib/crm-aggregates");
+    const input = ["projeto-ficticio-sigiloso", "Confidencial", "BarberPro", "mecard", "sem_produto"];
+    const data = crmEmailSchema.parse({
+      por_origem: input.map((produto, index) => ({ origem: "teste-" + index, categoria: "transacional", enviados: index + 1, produto })),
+    });
+    expect(data.por_origem?.map(item => item.produto)).toEqual([null, null, "barberias", "mecard", null]);
+    expect(data.por_origem?.map(item => item.enviados)).toEqual([1, 2, 3, 4, 5]);
+    expect(JSON.stringify(data)).not.toMatch(/sigiloso|Confidencial/);
+  });
+
+  it("continua aceitando um filtro explícito de cadastro legado e confere a resposta", async () => {
+    const produto = "legado-exemplo";
+    call.mockResolvedValue({ produto, clientes: 1 });
+    expect(await crmCommercialSummary({ produto })).toMatchObject({ status: "ok", data: { clientes: 1 } });
+    call.mockResolvedValue({ produto: "outro-exemplo", clientes: 1 });
+    expect(await crmCommercialSummary({ produto })).toMatchObject({ status: "unavailable", data: null });
+  });
+});
