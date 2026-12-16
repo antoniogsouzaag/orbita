@@ -115,18 +115,19 @@ function AccountMetrics({ data, result }: { data: ProductMetrics; result: Produc
   const shares = [
     { key: "ativas", label: "Ativas", value: m.activeAccounts, tone: "ok" as const },
     { key: "ativadas", label: "Ativadas", value: m.activatedAccounts, tone: "accent" as const },
-    { key: "pagantes", label: "Assinaturas com acesso", value: m.payingAccounts, tone: "accent" as const },
+    { key: "pagantes", label: "Status de assinatura ativa", value: m.payingAccounts, tone: "accent" as const },
     { key: "teste", label: "Em teste", value: m.trialAccounts, tone: "warn" as const },
     { key: "cortesias", label: "Cortesias", value: m.complimentaryAccounts, tone: "idle" as const },
     { key: "canceladas", label: "Canceladas", value: m.canceledAccounts, tone: "err" as const },
   ];
   const total = m.accounts;
   const funnel = data.activationFunnel;
+  const cohort = data.bookingCohort;
   return <Card className="overflow-hidden">
     <Header title="Uso, contas e assinatura" result={result} />
     <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <dl className="grid grid-cols-2 divide-x divide-y divide-border border-border lg:border-r">
-        {([["Usuários cadastrados", m.users], ["Contas / estabelecimentos", m.accounts], ["Assinaturas com acesso", m.payingAccounts], ["Em teste", m.trialAccounts]] as const).map(([label, value]) => <div key={label} className="p-3"><dt className="text-[11.5px] text-muted">{label}</dt><dd className="mt-1 text-xl font-semibold leading-none tabular-nums">{num(value)}</dd></div>)}
+        {([["Usuários cadastrados", m.users], ["Contas / estabelecimentos", m.accounts], ["Status de assinatura ativa", m.payingAccounts], ["Em teste", m.trialAccounts]] as const).map(([label, value]) => <div key={label} className="p-3"><dt className="text-[11.5px] text-muted">{label}</dt><dd className="mt-1 text-xl font-semibold leading-none tabular-nums">{num(value)}</dd></div>)}
       </dl>
       <div className="p-3">
         <p className="mb-3 text-[12px] text-muted">Proporção sobre {num(total)} contas</p>
@@ -134,6 +135,15 @@ function AccountMetrics({ data, result }: { data: ProductMetrics; result: Produc
           rows={shares.map((s) => ({ key: s.key, label: s.label, value: s.value ?? 0, display: s.value == null ? "—" : `${s.value.toLocaleString("pt-BR")} · ${Math.round((s.value / total) * 100)}%`, tone: s.value == null ? "idle" : s.tone }))} /> : <p className="text-xs text-muted">Total de contas indisponível.</p>}
       </div>
     </div>
+    {data.product === "barberias" && <div className="border-t border-border px-4 py-3 text-xs leading-relaxed text-muted">
+      <p className="font-medium text-fg">Conferência da assinatura</p>
+      {data.subscriptionEvidence ? <p>
+        Com referências de cliente e assinatura · {num(data.subscriptionEvidence.withReferences)}.
+        Com histórico de fatura paga · {num(data.subscriptionEvidence.withInvoiceHistory)}.
+        Com ambos os registros · {num(data.subscriptionEvidence.withBoth)} de {num(data.subscriptionEvidence.statusActive)}.
+      </p> : <p>Conferência local indisponível.</p>}
+      <p>O status ativo não confirma pagamento. Uma fatura anterior pode pertencer a outro contrato.</p>
+    </div>}
     {funnel && total != null && <details className="border-t border-border px-4 py-3">
       <summary className="cursor-pointer text-xs font-medium">Ativação · {(funnel.readyForBooking - funnel.firstAppointment).toLocaleString("pt-BR")} contas prontas sem reserva</summary>
       <div className="mt-3"><BarRows label="Etapas cumulativas de ativação por conta" max={total || 1} rows={[
@@ -144,6 +154,12 @@ function AccountMetrics({ data, result }: { data: ProductMetrics; result: Produc
       ].map(row => ({ ...row, display: `${row.value.toLocaleString("pt-BR")} / ${total.toLocaleString("pt-BR")}`, tone: "accent" as const }))} /></div>
       <p className="mt-2 text-[11px] text-muted">Estoque atual, com etapas na mesma unidade e filiais consolidadas. Não é conversão de campanha, coorte ou período.</p>
     </details>}
+    {cohort && <section className="space-y-1.5 border-t border-border px-4 py-3">
+      <h3 className="text-sm font-medium">Primeira reserva em até 7 dias</h3>
+      <p className="text-xs text-muted">Contas criadas nos últimos 30 dias · {num(cohort.accounts)}. Ainda em observação · {num(cohort.observingAccounts)}.</p>
+      <p className="text-sm font-semibold tabular-nums">{cohort.rate === null ? "Sem contas com 7 dias completos" : <>{num(cohort.firstAppointmentWithin7d)} de {num(cohort.maturedAccounts)} com 7 dias completos · {cohort.rate.toLocaleString("pt-BR", { style: "percent", maximumFractionDigits: 1 })}</>}</p>
+      <p className="text-[11px] text-muted">De {when(cohort.from)} a {when(cohort.to)} em Brasília. O primeiro registro pode ser manual ou cancelado. Não comprova comparecimento ou pagamento.</p>
+    </section>}
     <Footer result={result} data={data} note="Conta ativa, cortesia, ativação e pagamento são medidas distintas." />
   </Card>;
 }

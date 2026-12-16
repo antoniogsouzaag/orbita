@@ -122,7 +122,7 @@ export function OperationWidget({ ops }: { ops: EmpresaData["ops"] }) {
 }
 
 /* ───────── CRM ───────── */
-const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 2 });
 const FUNNEL = ["Lead", "Contatado", "Atendimento", "Proposta", "Pagamento"] as const;
 
 export function CrmWidget({ crm }: { crm: EmpresaData["crm"] }) {
@@ -134,7 +134,7 @@ export function CrmWidget({ crm }: { crm: EmpresaData["crm"] }) {
       <CardHeader icon={<Users />} title="CRM" actions={open} />
       {!crm.configured ? (
         <p className="px-5 pb-5 text-[13px] text-muted">
-          Conecte o servidor MCP do CRM com <code className="text-[12px]">CRM_MCP_URL</code> e <code className="text-[12px]">CRM_MCP_TOKEN</code> para ver o funil, a receita e as tarefas da Maia e do Léo.
+          Conecte o servidor MCP do CRM com <code className="text-[12px]">CRM_MCP_URL</code> e <code className="text-[12px]">CRM_MCP_TOKEN</code> para ver o funil, a receita e as tarefas da equipe.
         </p>
       ) : !crm.ok ? (
         <p className="px-5 pb-5 text-[13px] text-muted"><AlertTriangle className="mr-1 inline size-3.5 text-warning" />Não consegui ler o CRM: {crm.error}</p>
@@ -148,16 +148,15 @@ export function CrmWidget({ crm }: { crm: EmpresaData["crm"] }) {
 function CrmBody({ crm }: { crm: Extract<EmpresaData["crm"], { ok: true }> }) {
   const s = crm.summary;
   const max = Math.max(1, ...FUNNEL.map((k) => s.funil[k]));
-  const delta = s.receita_mes - s.receita_mes_anterior;
   const owners = Object.entries(s.tarefas.por_responsavel).filter(([k, n]) => n > 0 && k !== "antonio");
   return (
     <div className="space-y-4 px-5 pb-5">
-      <div className="grid grid-cols-3 gap-3">
-        <div className="min-w-0">
-          <div className="text-[11.5px] text-muted">Receita do mês</div>
-          <div className="truncate text-[18px] font-semibold tabular-nums">{brl(s.receita_mes)}</div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="col-span-2 min-w-0 sm:col-span-1">
+          <div className="text-[11.5px] text-muted">Receita até hoje no mês</div>
+          <div className="break-words text-[18px] font-semibold tabular-nums">{brl(s.receita_mes)}</div>
           <div className="mt-1 text-[11.5px] text-faint">Acumulada: {s.receita_total == null ? "não informada" : brl(s.receita_total)}</div>
-          {(s.receita_mes || s.receita_mes_anterior) > 0 && <div className={cn("text-[11.5px] tabular-nums", delta >= 0 ? "text-success" : "text-danger")}>{delta >= 0 ? "+" : "−"}{brl(Math.abs(delta))} vs. mês anterior</div>}
+          {s.receita_mes_anterior != null && <div className="text-[11.5px] text-faint">Mês anterior inteiro · {brl(s.receita_mes_anterior)}</div>}
         </div>
         <div>
           <div className="text-[11.5px] text-muted">Oportunidades</div>
@@ -170,6 +169,11 @@ function CrmBody({ crm }: { crm: Extract<EmpresaData["crm"], { ok: true }> }) {
           <div className="text-[11.5px] text-faint">{s.contatos_a_qualificar} a qualificar</div>
         </div>
       </div>
+      {(s.pagamentos_sem_data ?? 0) > 0 && <p className="text-xs text-warning">Pagamentos sem data · {s.pagamentos_sem_data}{s.receita_sem_data != null && <> ({brl(s.receita_sem_data)})</>}. Já entram no acumulado e ficam fora dos meses. Conferir no extrato.</p>}
+      {((s.agrupamentos_sem_slug ?? 0) > 0 || (s.por_produto?.sem_produto?.novos_30d ?? 0) > 0) && <p className="text-xs text-muted">
+        Novos em 30 dias com produto a conferir · sem produto {s.por_produto?.sem_produto?.novos_30d ?? "—"}
+        {(s.agrupamentos_sem_slug ?? 0) > 0 && <> · fora do catálogo {s.totais_sem_slug?.novos_30d ?? "—"} ({s.agrupamentos_sem_slug} grupos)</>}. Já incluídos no total.
+      </p>}
       <div className="space-y-1.5">
         {FUNNEL.map((k) => (
           <div key={k} className="flex items-center gap-2 text-[12.5px]">

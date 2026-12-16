@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { createReadCache } from "@/lib/read-cache";
-import type { CrmAccounts, CrmAggregateSummary } from "@/lib/crm-aggregates";
+import { crmSummarySchema, type CrmAccounts, type CrmAggregateSummary } from "@/lib/crm-aggregates";
 
 /**
  * Cliente do servidor MCP do CRM (aglabs-core/crm-dash, docs/mcp.md).
@@ -36,6 +36,10 @@ export type CrmSummary = {
   novos_7d: number;
   novos_30d: number;
   receita_total?: number;
+  receita_sem_data?: number;
+  pagamentos_sem_data?: number;
+  agrupamentos_sem_slug?: number;
+  totais_sem_slug?: CrmAggregateSummary["totais_sem_slug"];
   receita_mes: number;
   receita_mes_anterior: number;
   tarefas: { pendentes: number; vencidas: number; para_hoje: number; por_responsavel: Record<string, number> };
@@ -111,7 +115,10 @@ export async function crmOverview(maxAgeMs = 60_000): Promise<CrmOverview> {
       crmCall<{ tarefas: CrmTask[] }>("crm_tarefas", { responsavel: "antonio", limite: 8 }),
       crmCall<{ tarefas: CrmTask[] }>("crm_tarefas", { situacao: "ate_hoje", limite: 12 }),
     ]);
-    value = { configured: true, ok: true, summary, mine: mine.tarefas, team: due.tarefas.filter((t) => t.responsavel !== "antonio"), url: crmUrl() };
+    const breakdown = crmSummarySchema.safeParse({ por_produto: summary.por_produto, receita_sem_data: summary.receita_sem_data, pagamentos_sem_data: summary.pagamentos_sem_data });
+    const safeSummary = { ...summary, por_produto: breakdown.data?.por_produto, agrupamentos_sem_slug: breakdown.data?.agrupamentos_sem_slug,
+      totais_sem_slug: breakdown.data?.totais_sem_slug, receita_sem_data: breakdown.data?.receita_sem_data, pagamentos_sem_data: breakdown.data?.pagamentos_sem_data };
+    value = { configured: true, ok: true, summary: safeSummary, mine: mine.tarefas, team: due.tarefas.filter((t) => t.responsavel !== "antonio"), url: crmUrl() };
   } catch (e) {
     value = { configured: true, ok: false, error: e instanceof Error ? e.message : String(e) };
   }

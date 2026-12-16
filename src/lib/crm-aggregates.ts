@@ -17,6 +17,18 @@ export function crmProductKey(value?: string | null) {
   return key === "barberpro" ? "barberias" : key || undefined;
 }
 
+// Só nomes de catálogo saem de um agrupamento automático. O filtro explícito
+// continua aceitando os códigos legados e validando o produto devolvido pelo CRM.
+const aggregateProducts = new Set([
+  "aglabs", "aglabs-app", "mecard", "viajeki", "members", "vibekit", "barberias",
+  "localsite", "local-site", "desenvolvimento_web", "desenvolvimento-web", "atendente_ia",
+]);
+function sourceProduct(value: unknown) {
+  if (value == null) return value;
+  const key = typeof value === "string" ? crmProductKey(value) : undefined;
+  return key && aggregateProducts.has(key) ? key : null;
+}
+
 const count = z.number().int().nonnegative();
 const amount = z.number().finite();
 const counts = <T extends string>(keys: readonly T[]) => z.object(Object.fromEntries(keys.map((key) => [key, count.optional()])) as Record<T, z.ZodOptional<typeof count>>);
@@ -30,15 +42,35 @@ const productTotals = z.object({
 });
 
 // Whitelist: never forward unknown fields, contact records, or free text from the CRM.
+const legacyFields = ["clientes", "novos_30d", "oportunidades_abertas", "base_prospeccao"] as const;
+const legacyCounts = counts(legacyFields);
 function safeProductGroups(raw: unknown) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
-  const input = raw as Record<string, unknown>;
+  const input = { ...raw } as Record<string, unknown>;
+  delete input.totais_sem_slug;
+  delete input.agrupamentos_sem_slug;
   const groups = input.por_produto;
-  if (!groups || typeof groups !== "object" || Array.isArray(groups)) return raw;
-  const entries = Object.entries(groups);
-  const valid = entries.filter(([key]) => /^[a-z0-9][a-z0-9_-]{1,59}$/.test(key));
-  // Não inventar slug para nomes legados nem repassar rótulos livres à IA.
-  return { ...input, por_produto: Object.fromEntries(valid), agrupamentos_sem_slug: entries.length - valid.length };
+  if (!groups || typeof groups !== "object" || Array.isArray(groups)) return input;
+  const valid: [string, unknown][] = [];
+  const hidden: unknown[] = [];
+  for (const [name, group] of Object.entries(groups)) {
+    // Não fundir a chave legada e sua sucessora, que podem coexistir em bases antigas.
+    if (name === "sem_produto" || name === "barberpro" || aggregateProducts.has(name)) valid.push([name, group]);
+    else hidden.push(group);
+  }
+  // Só somar uma coluna quando todos os grupos ocultos a informam. Nunca propagar seus nomes.
+  const totals: Partial<Record<typeof legacyFields[number], number>> = {};
+  if (hidden.length) for (const field of legacyFields) {
+    let sum = 0;
+    for (const row of hidden) {
+      const value = row && typeof row === "object" && !Array.isArray(row) ? (row as Record<string, unknown>)[field] : null;
+      if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) { sum = NaN; break; }
+      sum += value;
+    }
+    if (Number.isSafeInteger(sum)) totals[field] = sum;
+  }
+  return { ...input, por_produto: Object.fromEntries(valid), agrupamentos_sem_slug: hidden.length,
+    ...(Object.keys(totals).length ? { totais_sem_slug: totals } : {}) };
 }
 export const crmSummarySchema = z.preprocess(safeProductGroups, z.object({
   consultado_em: z.iso.datetime().optional(), pagamentos_mes: count.optional(), pagantes_mes: count.optional(), pagamentos_sem_contato_mes: count.optional(),
@@ -47,21 +79,23 @@ export const crmSummarySchema = z.preprocess(safeProductGroups, z.object({
   ativacao_no_produto: crmActivationsSchema.optional(), testes_encerrados_por_ativacao: crmActivationsSchema.optional(),
   oportunidades_abertas: count.optional(), clientes: count.optional(), clientes_inativos: count.optional(),
   contatos_a_qualificar: count.optional(), base_prospeccao: count.optional(), novos_7d: count.optional(), novos_30d: count.optional(),
+  pagamentos_sem_data: count.optional(), receita_sem_data: amount.nonnegative().optional(),
   receita_total: amount.optional(), receita_mes: amount.optional(), receita_mes_anterior: amount.optional(),
   tarefas: z.object({ pendentes: count.optional(), vencidas: count.optional(), para_hoje: count.optional(), por_responsavel: counts(["maia", "leo", "antonio", "tecnico", "sem_responsavel"]).optional() }).optional(),
   por_produto: z.record(z.string().regex(/^[a-z0-9][a-z0-9_-]{1,59}$/), productTotals).optional(),
-  agrupamentos_sem_slug: count.optional(),
+  agrupamentos_sem_slug: count.optional(), totais_sem_slug: legacyCounts.optional(),
 }));
 const rate = z.number().finite().nonnegative().nullable().optional();
 export const crmEmailTotalsSchema = z.object({
   enviados: count.optional(), entregues: count.optional(), abertos: count.optional(), cliques: count.optional(), respostas: count.optional(),
+  entregues_com_data: count.optional(), sinais_sem_entrega: count.optional(),
   falhas: count.optional(), descadastros: count.optional(),
   taxa_entrega: rate, taxa_abertura: rate, taxa_clique: rate, taxa_resposta: rate,
 });
-const crmEmailSourceSchema = crmEmailTotalsSchema.extend({ origem: z.string().max(200).regex(/^[a-z0-9][a-z0-9._-]*$/i), categoria: z.enum(CRM_EMAIL_CATEGORIES), produto: crmProductSchema.nullish() });
+const crmEmailSourceSchema = crmEmailTotalsSchema.extend({ origem: z.string().max(200).regex(/^[a-z0-9][a-z0-9._-]*$/i), categoria: z.enum(CRM_EMAIL_CATEGORIES), produto: z.preprocess(sourceProduct, crmProductSchema.nullish()) });
 export const crmEmailSchema = z.object({
   consultado_em: z.iso.datetime().optional(), ultima_mensagem_em: z.iso.datetime({ offset: true }).transform(value => new Date(value).toISOString()).nullable().optional(),
-  aguardando_entrega: count.optional(), entregues_sem_resposta: count.optional(), agendados_na_janela: count.optional(),
+  falhas_temporarias: count.optional(), aguardando_entrega: count.optional(), entregues_sem_resposta: count.optional(), agendados_na_janela: count.optional(),
   por_origem: z.preprocess((raw) => {
     if (!Array.isArray(raw)) return undefined;
     const clean = raw.slice(0,15).flatMap(item => {

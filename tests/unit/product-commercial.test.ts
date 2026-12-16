@@ -39,3 +39,11 @@ describe("painel comercial existente do produto", () => {
     expect(html).not.toContain("Nenhum envio registrado");
   });
 });
+
+it("expõe lacunas financeiras e sinais sem contar duas vezes ou inferir permissão", () => {
+  const html = render(
+    { ...summary, data: { ...summary.data, pagamentos_sem_data: 1, receita_sem_data: 100.15, testes_encerrados_por_ativacao: { configurada: 16 } } },
+    { ...emails, data: { ...emails.data, total: { enviados: 23, entregues: 17, falhas: 6, entregues_com_data: 17, sinais_sem_entrega: 1 }, falhas_temporarias: 3 } });
+  for (const text of ["100,15", "Incluídos só no acumulado", "Agenda pronta sem reserva", "autorização de contato", "Entregues com data", "Sinais sem entrega confirmada", "Temporárias entre as falhas"]) expect(html).toContain(text);
+  expect(render()).not.toMatch(/Pagamentos sem data|Temporárias entre as falhas|Testes encerrados por etapa/);
+});

@@ -1,5 +1,7 @@
 import { projectFreemium, type FreemiumMetrics } from "./freemium-metrics";
 import { z } from "zod";
+import { projectSubscriptionEvidence, type SubscriptionEvidence } from "./subscription-evidence";
+import { type BookingCohort, projectBookingCohort } from "./booking-cohort";
 import { projectProductFunnel, type ProductFunnel } from "./product-funnel";
 import { localDate, zonedToUtc } from "./dates";
 import { marketplaceMetricsSchema, validateMarketplaceMetrics } from "./marketplace-metrics";
@@ -46,6 +48,8 @@ export const productMetricsSchema = z.object({
   credits: creditsMetricsSchema.optional(),
   audience: audienceMetricsSchema.optional(),
   freemium: z.custom<FreemiumMetrics>().optional(),
+  subscriptionEvidence: z.custom<SubscriptionEvidence>().optional(),
+  bookingCohort: z.custom<BookingCohort>().optional(),
   productFunnel: z.custom<ProductFunnel>().nullable().optional(),
 });
 export type ProductMetrics = z.infer<typeof productMetricsSchema>;
@@ -53,6 +57,10 @@ export type ProductMetrics = z.infer<typeof productMetricsSchema>;
 export function validateProductMetrics(raw: unknown, product: string, now = Date.now()): ProductMetrics {
   const data = productMetricsSchema.parse(raw);
   if (data.product !== product) throw new Error("Produto divergente");
+  if (data.subscriptionEvidence !== undefined) {
+    data.subscriptionEvidence = projectSubscriptionEvidence(data.subscriptionEvidence, product, data.metrics.accounts, data.metrics.payingAccounts);
+  }
+  if (data.bookingCohort !== undefined) data.bookingCohort = projectBookingCohort(data.bookingCohort, product, data.generatedAt, data.metrics.accounts);
   if (data.productFunnel != null) data.productFunnel = projectProductFunnel(data.productFunnel, product, data.generatedAt);
   if (data.daily) {
     const daily = data.daily;

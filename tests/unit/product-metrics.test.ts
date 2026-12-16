@@ -64,3 +64,13 @@ it("valida e projeta contadores diários explícitos sem campos privados", () =>
   expect(JSON.stringify(data.daily)).not.toContain("private");
   for (const patch of [{ date: "2026-10-23" }, { from: "2026-10-01T03:00:00.000Z" }, { newUsers: 11 }, { sales: -1 }, { to: "2026-10-24T13:00:00Z" }]) expect(() => validateProductMetrics({ ...raw, daily: { ...daily, ...patch } }, "barberias")).toThrow();
 });
+
+it("mantém somente os agregados de primeira reserva em sete dias, inclusive sem denominador", () => {
+  const bookingCohort = { version: 1, basis: "account_created_at_first_appointment_record", observationDays: 7, from: "2026-09-24T12:00:00.000Z", to: raw.generatedAt, accounts: 5, maturedAccounts: 3, observingAccounts: 2, firstAppointmentWithin7d: 1, rate: 1 / 3 };
+  const check = (delta: object) => validateProductMetrics({ ...raw, bookingCohort: { ...bookingCohort, ...delta } }, "barberias");
+  expect(check({ interno: "omitir" }).bookingCohort).toEqual(bookingCohort);
+  expect(check({ maturedAccounts: 0, observingAccounts: 5, firstAppointmentWithin7d: 0, rate: null }).bookingCohort?.rate).toBeNull();
+  expect(validateProductMetrics(raw, "barberias").bookingCohort).toBeUndefined();
+  for (const delta of [{ accounts: 6 }, { maturedAccounts: 4 }, { firstAppointmentWithin7d: 4 }, { observationDays: 3 }, { rate: 0.33 }, { rate: "0" }, { from: "2026-09-23T12:00:00Z" }, { to: "2026-10-25T12:00:00Z" }, { basis: "visit" }]) expect(() => check(delta)).toThrow();
+  expect(() => validateProductMetrics({ ...raw, product: "mecard", bookingCohort }, "mecard")).toThrow();
+});
