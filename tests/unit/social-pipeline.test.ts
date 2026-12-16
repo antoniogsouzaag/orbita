@@ -35,6 +35,17 @@ describe("palavra-chave e entregas", () => {
     expect(deliveryChecks(good)).toEqual([]);
     expect(stageError(good, "aprovado")).toBeNull();
   });
+  it("guarda a revisão e recusa o WhatsApp antigo da AG LABS ao aprovar ou agendar", () => {
+    const old = { ...kw, brand: "aglabs", checks: { ...kw.checks, deliveryMessage: kw.checks.deliveryMessage + " https://wa.me/556493259857" } };
+    expect(stageError(old, "revisao")).toBeNull();
+    for (const stage of ["aprovado", "agendado", "publicado"] as const) {
+      expect(stageError(old, stage)).toMatch(/WhatsApp/);
+    }
+    expect(stageError({ ...old, brand: "members" }, "aprovado")).toBeNull();
+    expect(stageError({ ...old, brand: "mecard" }, "aprovado")).toBeNull();
+    expect(stageError({ ...old, checks: { ...old.checks, deliveryMessage: kw.checks.deliveryMessage + " https://wa.me/5564993259857" } }, "aprovado")).toBeNull();
+    expect(qualityScore({ ...kw, brand: "aglabs" })).toEqual(qualityScore(kw));
+  });
   it("com palavra-chave exige legenda com a palavra, página e mensagem com o link", () => {
     expect(stageError(kw, "aprovado")).toBeNull();
     expect(stageError({ ...kw, caption: "sem cta" }, "aprovado")).toMatch(/ARQUIVO/);
