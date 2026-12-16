@@ -183,7 +183,7 @@ function WorkflowTable({ url, rows, documentationAvailable, bare = false }: { ur
       <tbody>
         {[...rows].sort((a, b) => a.name.localeCompare(b.name)).map((w) => (
           <tr key={w.id} className="border-b border-border transition last:border-0 hover:bg-surface-2/60">
-            <td className="max-w-0 px-4 py-3 sm:px-5 sm:py-2.5">
+            <td className="max-w-0 px-4 py-3 sm:w-1/2 sm:px-5 sm:py-2.5">
               <a href={`${url}/workflow/${encodeURIComponent(w.id)}`} target="_blank" rel="noreferrer" className="block font-medium [overflow-wrap:anywhere] hover:underline">{w.name}</a>
               <span className="mt-1 flex flex-wrap gap-x-2 text-[12px] text-muted sm:hidden">
                 <span>{w.active ? "Ativo" : "Inativo"}</span>
