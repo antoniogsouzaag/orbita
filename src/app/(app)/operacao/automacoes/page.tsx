@@ -12,6 +12,7 @@ import { getVaultIndexSafe } from "@/server/vault";
 import { workflowFailures } from "@/server/workflow-failures";
 import type { WorkflowFailure } from "@/lib/workflow-failures";
 import { IncidentResolution } from "@/components/ops/incident-resolution";
+import { AlertStatus, ExecutionAlerts } from "@/components/ops/execution-alerts";
 
 export const metadata = { title: "Automações" };
 
@@ -58,13 +59,14 @@ export default async function Page() {
   const tags = [...workflows.flatMap((w) => w.tags).reduce((m, t) => m.set(t, (m.get(t) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]).slice(0, 6);
 
   const renderFailures = (rows: WorkflowFailure[]) => (
-    <ul className="-mx-2 min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+    <ul className="space-y-0.5">
       {rows.map((e) => {
         return (
           <li key={e.key} className="flex gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-2">
             {e.resolvedAt ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />}
             <div className="min-w-0 flex-1"><span className="block truncate text-[12.5px] font-medium">{e.name}</span><span className="block truncate text-[11.5px] text-faint">{e.node ? `nó ${e.node} · ` : ""}{e.instance}</span>
-              {e.resolvedAt ? <p className="mt-1 text-[11.5px] text-muted">Resolvida em {when(e.resolvedAt)} · {e.resolution}</p> : <IncidentResolution id={e.id} executionUrl={e.url} />}
+              <AlertStatus alert={e.alert} />
+              {e.resolvedAt ? <p className="mt-1 wrap-anywhere text-[11.5px] text-muted">Resolvida em {when(e.resolvedAt)} · {e.resolution}</p> : <IncidentResolution id={e.id} executionUrl={e.url} />}
             </div>
             <span className="shrink-0 text-right text-[11px] tabular-nums text-faint">{when(e.createdAt)}{e.url && <a href={e.url} target="_blank" rel="noreferrer" className="block text-accent hover:underline">abrir ↗</a>}</span>
           </li>
@@ -91,10 +93,25 @@ export default async function Page() {
       </WidgetShell>
     ),
     list: (
-      <WidgetShell title="Falhas pendentes" meta={`${failTotal} sem resolução registrada na amostra`}>
-        <p className="mb-2 text-[11.5px] text-muted">Após conferir a correção, registre a resolução. O histórico fica preservado.</p>
-        {failTotal ? renderFailures(failures.pending) : <p className="text-[12.5px] text-muted">{sourcesVerified ? "Nenhuma falha pendente nas consultas atuais." : "Nenhuma pendência carregada. A consulta às APIs n8n está incompleta; ausência de falhas não confirmada."}</p>}
-        {failures.resolved.length > 0 && <details className="mt-3 border-t border-border pt-2"><summary className="cursor-pointer text-[12px] text-muted">Resolvidas · {failures.resolved.length}</summary>{renderFailures(failures.resolved)}</details>}
+      <WidgetShell title="Ocorrências" meta={sourcesVerified || failTotal ? `${failTotal} sem resolução` : "Amostra parcial"}>
+        <div role="region" aria-label="Falhas pendentes e resolvidas" tabIndex={0} className="-mx-2 min-h-0 flex-1 overflow-y-auto rounded-lg focus-visible:outline-2 focus-visible:outline-accent">
+          {failTotal ? (
+            <>
+              <p className="mb-1 px-2 text-[11.5px] text-muted">Confira a correção antes de registrar a resolução.</p>
+              {renderFailures(failures.pending)}
+            </>
+          ) : (
+            <p className="px-2 text-[12.5px] text-muted">
+              {sourcesVerified ? "Nenhuma falha pendente nas consultas atuais." : "Nenhuma pendência carregada. A consulta às APIs do n8n está incompleta."}
+            </p>
+          )}
+          {failures.resolved.length > 0 && (
+            <details className="mt-3 border-t border-border pt-2">
+              <summary className="cursor-pointer px-2 text-[12px] text-muted">Resolvidas · {failures.resolved.length}</summary>
+              {renderFailures(failures.resolved)}
+            </details>
+          )}
+        </div>
       </WidgetShell>
     ),
     tags: (
@@ -146,6 +163,7 @@ export default async function Page() {
 
       {n8n.instances.some((instance) => !instance.workflowsAvailable || instance.workflowsPartial) && <Card className="p-4 text-[13px] text-amber-800 dark:text-amber-300">A consulta de workflows está incompleta em pelo menos uma instância. Os totais representam somente os dados carregados.</Card>}
       {n8n.configured && !sourcesVerified && <Card className="p-4 text-[13px] text-amber-800 dark:text-amber-300">A consulta de falhas está indisponível ou tem mais páginas em pelo menos uma instância. Os registros exibidos são uma amostra. Ainda pode haver outras falhas.</Card>}
+      <ExecutionAlerts rows={failures.all} />
       <WidgetBoard storageKey={n8n.configured ? "automacoes" : "automacoes-min"} items={items} panels={panels} />
 
       {n8n.configured && n8n.instances.map((inst) => (
