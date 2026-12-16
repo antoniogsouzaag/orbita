@@ -10,10 +10,23 @@ const norm = (s: string) => s.trim().toUpperCase();
 // O link de uma entrega antiga pode voltar por uma cópia, mesmo quando a resposta geral já foi corrigida.
 // Só identifica a forma conhecida sem o nono dígito. Não adivinha o destino de outros números.
 // Cada destino é lido por inteiro. Um link citado em outra URL não é um segundo destino.
-// Mantemos a forma curta de wa.me e retiramos apenas pontuação de fim de frase e de formatação.
+// Retira só a pontuação e os adornos finais. Percorre caracteres inteiros, inclusive emojis.
+function semAdorno(link: string): string {
+  const chars = Array.from(link);
+  while (chars.length && /[.,;:!?…*~\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]/u.test(chars[chars.length - 1])) {
+    chars.pop();
+  }
+  return chars.join("");
+}
+
 export const linksIn = (text: string) => [
-  ...text.matchAll(/(?<![\p{L}\p{N}_.@/#?=&%+-])(?:https?:\/\/|(?:www\.)?wa\.me\/)[^\s<>"'“”‘’)\]}]+/giu),
-].map(m => m[0].replace(/[.,;:!?…*~]+$/, ""));
+  ...text.matchAll(/(?<![\p{L}\p{N}_.@/#?=&%+-])(_{0,2})((?:https?:\/\/|(?:www\.)?wa\.me\/)[^\s<>"'“”‘’)\]}]+)/giu),
+].map(([, destaque, url]) => {
+  const link = semAdorno(url);
+  // Um sublinhado solto pode fazer parte do caminho. Só retirar marcas pareadas.
+  if (!destaque) return link;
+  return link.endsWith(destaque) ? semAdorno(link.slice(0, -destaque.length)) : destaque + link;
+});
 
 export function hasOldAgLabsWhatsApp(text?: string | null): boolean {
   return linksIn(text ?? "").some(link => /^(?:https?:\/\/)?(?:www\.)?wa\.me\/\+?556493259857\/?(?:[?#]|$)/i.test(link));

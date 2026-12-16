@@ -54,6 +54,19 @@ describe("auditoria de entregas", () => {
 
 describe("limites do destino da entrega", () => {
   const antigo = "wa.me/556493259857";
+  it.each([antigo + "!👍", "https://" + antigo + "!👍🏽", antigo + "❤️", antigo + "🙋‍♀️",
+    "_" + antigo + "_", "__https://" + antigo + "__", "👉_" + antigo + "_!👍", "_" + antigo + "._",
+  ])("reconhece destino direto mesmo com destaque em %s", text => {
+    expect(hasOldAgLabsWhatsApp(text)).toBe(true);
+  });
+  it.each(["perfil_" + antigo + "_", "https://exemplo.invalid/#_" + antigo + "_!👍", "https://exemplo.invalid/?q=_" + antigo + "_",
+    antigo + "_contato", antigo + "_", antigo + "!👍2", antigo + "👋/outra", antigo + "0️⃣", "abc__" + antigo + "__",
+  ])("não confunde parte de um endereço ou palavra em %s", text => {
+    expect(hasOldAgLabsWhatsApp(text)).toBe(false);
+  });
+  it("conserva sublinhados que fazem parte do caminho", () => {
+    expect(linksIn("Confira https://conteudo.aglabs.ia.br/conteudos/teste_!👍")).toEqual(["https://conteudo.aglabs.ia.br/conteudos/teste_"]);
+  });
   it.each(["**https://" + antigo + "**", "*" + antigo + "*", antigo + "…", "(www." + antigo + ")", "“" + antigo + "”", "[" + antigo + "]", "👉" + antigo + "!"])("reconhece formatação em %s", text => {
     expect(hasOldAgLabsWhatsApp(text)).toBe(true);
   });
