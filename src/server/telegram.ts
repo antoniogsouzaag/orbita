@@ -53,7 +53,10 @@ export async function sendTelegram(html: string) {
     if (!data || typeof data !== "object" || !("ok" in data)) return failed("unconfirmed");
     if (data.ok === false) return failed("rejected");
     if (data.ok !== true || !("result" in data) || !data.result || typeof data.result !== "object" ||
-      !("message_id" in data.result) || !Number.isSafeInteger(data.result.message_id)) return failed("unconfirmed");
+      !("message_id" in data.result)) return failed("unconfirmed");
+    // O provedor também responde 0 para mensagens que ainda aguardam envio.
+    const id = data.result.message_id;
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) return failed("unconfirmed");
   }
   return { ok: true as const };
 }

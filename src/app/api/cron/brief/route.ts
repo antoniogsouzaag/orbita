@@ -17,9 +17,9 @@ export async function GET(req: Request) {
     } catch {
       return { status: 502, failure: "preparation", body: { ok: false, error: briefFailures.preparation } };
     }
-    if (!brief) return { body: { ok: true, skipped: true, reason: "nothing_actionable" } };
+    if (!brief) return { result: "nothing_actionable", body: { ok: true, skipped: true, reason: "nothing_actionable" } };
     const r = await sendTelegram(brief);
     if (!r.ok) return { status: 502, failure: r.failure, body: { ok: false, error: r.error } };
-    return { body: { ok: true } };
+    return { result: "accepted", body: { ok: true } };
   });
 }

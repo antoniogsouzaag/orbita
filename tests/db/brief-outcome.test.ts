@@ -33,12 +33,14 @@ describe("desfecho do Bom dia", () => {
     vi.setSystemTime(new Date("2026-12-14T10:00:10.000Z"));
     expect((await call(true)).status).toBe(200);
     const prev = (await cronRuns()).brief!;
+    expect(prev.result).toBe("accepted");
     vi.setSystemTime(new Date("2026-12-15T10:00:20.000Z"));
     stub.mockRejectedValueOnce(new Error(privateText, { cause: { code: "EAI_AGAIN" } }));
     const failed = await call(true);
     expect(failed.status).toBe(502);
     expect(await failed.text()).not.toContain(privateText);
     const runs = await cronRuns();
+    expect(runs.brief).not.toHaveProperty("result");
     expect(runs.brief).toMatchObject({ ok: false, failure: "dns", lastOkAt: prev.at });
     expect(lateCrons(runs, new Date()).join(" ")).toContain("endereço do Telegram não resolvido");
     const again = await call(true);
@@ -51,6 +53,38 @@ describe("desfecho do Bom dia", () => {
     stub.mockResolvedValueOnce(success());
     expect((await call(true)).status).toBe(200);
     expect((await cronRuns()).brief).not.toHaveProperty("failure");
+  });
+
+  it("separa execução sem conteúdo de confirmação do provedor", async () => {
+    vi.mocked(buildBrief).mockResolvedValueOnce("");
+    expect(await (await call()).json()).toMatchObject({ skipped: true, reason: "nothing_actionable" });
+    expect((await cronRuns()).brief).toMatchObject({ ok: true, result: "nothing_actionable" });
+    expect(stub).not.toHaveBeenCalled();
+  });
+
+  it("mantém a reserva quando o provedor retorna zero, mesmo sob concorrência", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2030-01-15T10:00:03.000Z"));
+    stub.mockResolvedValueOnce(Response.json({ ok: true, result: { message_id: 0, text: privateText } }));
+    const calls = await Promise.all([call(true), call(true)]);
+    expect(calls.map((r) => r.status).sort()).toEqual([200, 502]);
+    expect((await cronRuns()).brief).toMatchObject({ ok: false, failure: "unconfirmed" });
+    expect(await (await call(true)).json()).toMatchObject({ skipped: true, reason: "already_claimed" });
+    expect(stub).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([-1, 0.5, Number.MAX_SAFE_INTEGER + 1])("não registra aceite para identificador inválido %d", async id => {
+    stub.mockResolvedValueOnce(Response.json({ ok: true, result: { message_id: id } }));
+    expect((await call()).status).toBe(502);
+    expect((await cronRuns()).brief?.failure).toBe("unconfirmed");
+  });
+
+  it("recusa sucesso parcial sem guardar o texto nem repetir a primeira parte", async () => {
+    vi.mocked(buildBrief).mockResolvedValueOnce("a".repeat(3900) + "\n" + "b".repeat(200));
+    stub.mockResolvedValueOnce(success()).mockResolvedValueOnce(Response.json({ ok: true, result: { message_id: 0 } }));
+    expect((await call()).status).toBe(502);
+    expect(stub).toHaveBeenCalledTimes(2);
+    expect((await cronRuns()).brief).toMatchObject({ ok: false, failure: "unconfirmed" });
   });
 
   it("uma falha ao preparar o resumo não dispara envio nem expõe a exceção", async () => {
@@ -101,10 +135,11 @@ describe("desfecho do Bom dia", () => {
       expect(readBriefFailure(value)).toBeUndefined();
     }
     const db = await getDb();
-    for (const extra of [{}, { failure: privateText }]) {
+    for (const extra of [{}, { failure: privateText, result: privateText }, { result: "accepted" }]) {
       const value = { at: "2026-12-15T10:00:20.000Z", ok: false, status: 502, ms: 2, lastOkAt: null, ...extra };
       await db.insert(settings).values({ key: "cron-run:brief", value }).onConflictDoUpdate({ target: settings.key, set: { value } });
       expect((await cronRuns()).brief).not.toHaveProperty("failure");
+      expect((await cronRuns()).brief).not.toHaveProperty("result");
     }
   });
 });
