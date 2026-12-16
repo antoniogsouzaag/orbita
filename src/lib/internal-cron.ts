@@ -1,3 +1,6 @@
+import { briefFailures, readBriefFailure } from "./brief-failure";
+import type { BriefFailure } from "./brief-failure";
+
 /**
  * Rotinas diárias da Órbita (horários em UTC). No servidor próprio nada externo chama as rotas:
  * o agendador de `src/instrumentation.ts` dispara cada uma no horário e recupera a que perdeu
@@ -43,13 +46,15 @@ export function internalCronEnabled(env: Record<string, string | undefined>): bo
 /** Depois deste tempo sem terminar bem, a rotina diária está atrasada. */
 export const CRON_LATE_HOURS = 26;
 
-type RunLike = { at: string; ok: boolean; status: number; lastOkAt: string | null };
+type RunLike = { at: string; ok: boolean; status: number; lastOkAt: string | null; failure?: BriefFailure };
 
-/** Rotinas sem execução bem-sucedida recente, com o motivo em uma frase. */
+/** Uma falha posterior ao último sucesso precisa aparecer sem esperar as 26 horas. */
 export function lateCrons(runs: Partial<Record<CronJob, RunLike>>, now: Date): string[] {
   return INTERNAL_CRONS.flatMap((cron) => {
     const run = runs[cron.job];
-    if (run?.lastOkAt && now.getTime() - new Date(run.lastOkAt).getTime() <= CRON_LATE_HOURS * 3_600_000) return [];
-    return [`${cron.label}: ${!run ? "sem execução registrada" : run.ok ? `última em ${run.at}` : `falhou em ${run.at} (HTTP ${run.status})`}`];
+    if (run?.ok && run.lastOkAt && now.getTime() - new Date(run.lastOkAt).getTime() <= CRON_LATE_HOURS * 3_600_000) return [];
+    const failure = cron.job === "brief" && run && !run.ok && readBriefFailure(run.failure);
+    const detail = failure ? ` · ${briefFailures[failure]}` : "";
+    return [`${cron.label}: ${!run ? "sem execução registrada" : run.ok ? `última em ${run.at}` : `falhou em ${run.at} (HTTP ${run.status})${detail}`}`];
   });
 }
