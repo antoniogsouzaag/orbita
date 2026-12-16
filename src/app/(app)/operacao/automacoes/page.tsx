@@ -5,6 +5,7 @@ import { BarRows, Big, ColumnBars, Legend, ShareStrip, WidgetShell, dayKey, last
 import { WidgetBoard } from "@/components/ui/widget-board";
 import type { WidgetItem } from "@/components/ui/draggable-widget-grid";
 import { n8nOverview } from "@/server/ops";
+import { routeLabels, routeSummary } from "@/lib/n8n-routing";
 import { liveOps } from "@/server/ops-live";
 import { VaultBanner } from "@/components/vault/vault-banner";
 import { getVaultIndexSafe } from "@/server/vault";
@@ -155,6 +156,11 @@ export default async function Page() {
           {(inst.workflowsAvailable || inst.workflows.length > 0) && (
             <>
               {inst.workflowsPartial && <Card className="p-4 text-[13px] text-warning">Inventário parcial: a API retornou mais páginas ou um cursor repetido. Os totais abaixo representam apenas os workflows carregados.</Card>}
+              {inst.workflows.some(w => w.active) && (
+                <p className="text-[13px] leading-relaxed text-muted">
+                  {routeSummary(inst.workflows, inst.workflowsPartial || !inst.workflowsAvailable)}
+                </p>
+              )}
               <WorkflowTable url={inst.url} rows={inst.workflows.filter((w) => w.active)} documentationAvailable={n8n.documentationAvailable} />
               {inst.workflows.some((w) => !w.active) && (
                 <details className="card group">
@@ -177,7 +183,14 @@ function WorkflowTable({ url, rows, documentationAvailable, bare = false }: { ur
       <tbody>
         {[...rows].sort((a, b) => a.name.localeCompare(b.name)).map((w) => (
           <tr key={w.id} className="border-b border-border transition last:border-0 hover:bg-surface-2/60">
-            <td className="max-w-0 px-5 py-2.5"><a href={`${url}/workflow/${encodeURIComponent(w.id)}`} target="_blank" rel="noreferrer" className="block truncate font-medium hover:underline">{w.name}</a></td>
+            <td className="max-w-0 px-5 py-2.5">
+              <a href={`${url}/workflow/${encodeURIComponent(w.id)}`} target="_blank" rel="noreferrer" className="block truncate font-medium hover:underline">{w.name}</a>
+              {w.errorRoute && (
+                <span className={`mt-1 block text-[12px] leading-snug ${w.errorRoute === "internal" || w.errorRoute === "linked" ? "text-faint" : "text-warning"}`}>
+                  {routeLabels[w.errorRoute]}
+                </span>
+              )}
+            </td>
             <td className="px-3 py-2.5">{w.active ? <span className="inline-flex items-center gap-1 text-[12px] text-success"><CheckCircle2 className="size-3.5" />ativo</span> : <span className="inline-flex items-center gap-1 text-[12px] text-faint"><CircleDashed className="size-3.5" />inativo</span>}</td>
             <td className="hidden px-3 py-2.5 text-[12px] sm:table-cell">{!documentationAvailable ? <span className="text-faint">indisponível</span> : w.documented ? <span className="text-muted">documentado</span> : w.active ? <span className="text-warning">não documentado</span> : <span className="text-faint">—</span>}</td>
             <td className="px-5 py-2.5 text-right text-[12px] tabular-nums text-faint">{new Date(w.updatedAt).toLocaleDateString("pt-BR")}</td>

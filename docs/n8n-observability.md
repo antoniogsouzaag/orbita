@@ -27,3 +27,19 @@ A amostra de `status_ao_vivo` vem dos registros da Órbita. A consulta `automaco
 O resumo considera a página inteira depois de deduplicar as execuções. Mostra até dez linhas por instância, mais recentes primeiro. O recorte de 24 horas considera o início da execução e separa o modo manual conhecido. Um modo ausente ou inesperado fica sem classificação. A ausência de ocorrência correspondente não prova que um aviso falhou, nem que alguém o recebeu ou leu.
 
 Um registro criado na resolução direta (`n8n-api:`) permite reconhecer a resolução, mas sozinho não comprova recebimento pelo coletor. Se a comparação estiver indisponível, as falhas da origem permanecem visíveis sem contagem de vínculos. Não se lê o conteúdo dos alertas ou das execuções para a comparação. A consulta não grava incidentes, não emite alertas e não reexecuta fluxos.
+
+## Destino de erro por fluxo ativo
+
+A tela Automações, o contexto ao vivo e a consulta `automacoes_operacionais` usam as mesmas páginas do inventário. A contagem considera apenas os ativos visíveis. A leitura pede `excludePinnedData=true`, projeta campos explícitos e descarta as configurações, o corpo dos nós e os identificadores de destino antes de devolver o resultado. A tela indica a situação por linha. O resumo usa apenas contagens por instância.
+
+| Informação disponível | Leitura |
+| --- | --- |
+| Referência direta na configuração, destino ativo na mesma instância e Error Trigger habilitado na versão publicada | Destino ativo com gatilho |
+| Sem referência externa e com gatilho próprio habilitado na publicação | Tratamento no próprio fluxo |
+| Configuração conhecida sem referência nem gatilho próprio na publicação | Sem destino direto. Pode existir controle alternativo |
+| Destino inativo, arquivado, sem gatilho, com gatilho desativado ou fora do inventário visível completo | Revisar. Um destino fora do escopo pode existir sem estar acessível |
+| Referência dinâmica ou inválida, dados insuficientes, versão incoerente, ID repetido ou destino ausente de uma página parcial | Sem confirmação |
+
+O índice é isolado por instância e vale só para a consulta em curso. A classificação consulta `settings.errorWorkflow` do inventário e o gatilho em `activeVersion.nodes`. Se a API omitir a versão publicada, os nós do editor só são considerados quando a revisão informada coincide com a ativa. Um valor nulo explícito em `activeVersion` preserva a incerteza. Uma referência sem destino configurado ou com o marcador padrão permite verificar o gatilho interno. Uma referência estática ao próprio ID exige um gatilho.
+
+A leitura considera o primeiro destino e o tipo padrão `n8n-nodes-base.errorTrigger`. O gatilho pode ter um tipo personalizado em outras instalações. A análise não verifica credenciais, entrega, condições posteriores, caminhos alternativos ou recibos do coletor. Compare a ocorrência automática com o registro correspondente. A [documentação do gatilho de erro](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.errortrigger/) explica por que uma execução manual não comprova o percurso de uma falha automática. Para as versões, consulte [salvamento e publicação](https://docs.n8n.io/workflows/publish/).

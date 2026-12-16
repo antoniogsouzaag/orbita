@@ -1,4 +1,5 @@
 import "server-only";
+import { errorRouteIndex, routeSummary, type ErrorRoute } from "@/lib/n8n-routing";
 import { z } from "zod";
 import { firstUrl, firstWikiTarget, parseTables, plainText, type MdTable } from "@/lib/md-tables";
 import { normalize } from "@/lib/text";
@@ -171,7 +172,7 @@ export async function checkTargets(targets: MonitorTarget[], force = false): Pro
 /* ───────────── n8n ───────────── */
 
 export type N8nInstance = { name: string; url: string; apiKey: string };
-export type N8nWorkflow = { id: string; name: string; active: boolean; updatedAt: string; tags: string[]; instance: string; documented: DocumentedAutomation | null };
+export type N8nWorkflow = { id: string; name: string; active: boolean; updatedAt: string; tags: string[]; instance: string; documented: DocumentedAutomation | null; errorRoute?: ErrorRoute };
 export type N8nExecution = { mode?: string; id: string; workflowId: string; workflowName: string; status: string; startedAt: string; stoppedAt: string | null; instance: string; url: string };
 
 export function n8nInstances(): N8nInstance[] {
@@ -196,6 +197,9 @@ const workflowPageSchema = z.object({
   data: z.array(z.object({
     id: z.string().min(1), name: z.string(), active: z.boolean(), updatedAt: z.iso.datetime({ offset: true }),
     tags: z.array(z.object({ name: z.string() })).optional(),
+    // Só para classificar em memória. Abaixo devolvemos uma lista explícita de campos.
+    settings: z.unknown().optional(), nodes: z.unknown().optional(), activeVersion: z.unknown().optional(),
+    versionId: z.unknown().optional(), activeVersionId: z.unknown().optional(), isArchived: z.unknown().optional(),
   })),
   nextCursor: z.string().min(1).nullish(),
 });
@@ -230,17 +234,22 @@ export async function n8nOverview() {
   const docs = source ?? [];
   const results = await Promise.all(instances.map(async (inst) => {
     const workflows: N8nWorkflow[] = [];
+    const routes = errorRouteIndex();
     const [inventory, executions] = await Promise.allSettled([
       (async () => {
         let cursor: string | undefined;
         const cursors = new Set<string>();
         const ids = new Set<string>();
         for (let page = 0; page < 10; page++) {
-          const r = workflowPageSchema.parse(await n8nGet<unknown>(inst, `/workflows?limit=250${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`));
+          const r = workflowPageSchema.parse(await n8nGet<unknown>(inst, `/workflows?limit=250&excludePinnedData=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`));
           for (const w of r.data) {
+            routes.record(w);
             if (ids.has(w.id)) continue;
             ids.add(w.id);
-            workflows.push({ ...w, tags: (w.tags ?? []).map(t => t.name), instance: inst.name, documented: documentedWorkflow(docs, inst, w.id) });
+            workflows.push({
+              id: w.id, name: w.name, active: w.active, updatedAt: w.updatedAt,
+              tags: (w.tags ?? []).map(t => t.name), instance: inst.name, documented: documentedWorkflow(docs, inst, w.id),
+            });
           }
           if (!r.nextCursor) return false;
           if (page === 9 || cursors.has(r.nextCursor)) return true;
@@ -257,11 +266,15 @@ export async function n8nOverview() {
       url: `${inst.url}/workflow/${encodeURIComponent(e.workflowId)}/executions/${encodeURIComponent(e.id)}`,
     })) : [];
     const workflowsAvailable = inventory.status === "fulfilled";
+    const workflowsPartial = inventory.status === "fulfilled" ? inventory.value : workflows.length > 0;
+    for (const w of workflows) {
+      if (w.active) w.errorRoute = routes.route(w.id, !workflowsAvailable || workflowsPartial);
+    }
     const executionsAvailable = executions.status === "fulfilled";
     return {
       name: inst.name, url: inst.url, ok: workflowsAvailable && executionsAvailable,
       workflows, errors, workflowsAvailable, executionsAvailable,
-      workflowsPartial: inventory.status === "fulfilled" ? inventory.value : workflows.length > 0,
+      workflowsPartial,
       errorsPartial: executions.status === "fulfilled" && Boolean(executions.value.nextCursor),
       error: inventory.status === "rejected" ? n8nError(inventory.reason) : undefined,
       executionsError: executions.status === "rejected" ? n8nError(executions.reason) : undefined,
@@ -278,5 +291,6 @@ export function n8nInstanceSummary(instance: Awaited<ReturnType<typeof n8nOvervi
   const executions = instance.executionsAvailable
     ? `${instance.errors.length} falhas recentes retornadas (limite 25${instance.errorsPartial ? "; consulta parcial, há mais páginas" : ""})`
     : "consulta de falhas indisponível; ausência de falhas não confirmada";
-  return `${instance.name}: ${inventory}; ${executions}.`;
+  const routing = routeSummary(instance.workflows, instance.workflowsPartial || !instance.workflowsAvailable);
+  return [`${instance.name}: ${inventory}; ${executions}.`, routing].filter(Boolean).join(" ");
 }
