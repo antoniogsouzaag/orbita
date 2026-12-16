@@ -47,3 +47,17 @@ it("expõe lacunas financeiras e sinais sem contar duas vezes ou inferir permiss
   for (const text of ["100,15", "Incluídos só no acumulado", "Agenda pronta sem reserva", "autorização de contato", "Entregues com data", "Sinais sem entrega confirmada", "Temporárias entre as falhas"]) expect(html).toContain(text);
   expect(render()).not.toMatch(/Pagamentos sem data|Temporárias entre as falhas|Testes encerrados por etapa/);
 });
+
+it("distingue duas categorias na mesma origem e preserva a compatibilidade com o CRM antigo", () => {
+  const por_origem = [
+    { origem: "site:aviso", categoria: "campanha" as const, produto: "barberias", enviados: 6 },
+    { origem: "site:aviso", categoria: "transacional" as const, produto: null, enviados: 3 },
+  ];
+  const e = { ...emails, data: { ...emails.data, por_origem, total: { enviados: 51 } } };
+  const html = render(summary, { ...e, data: { ...e.data, grupos_de_origem: 23 } });
+  expect(html).toContain("2 de 23 grupos");
+  expect(html).toContain("campanha · barberias");
+  expect(html).toContain("transacional · Produto não exibido");
+  expect(html.match(/site:aviso/g)).toHaveLength(2);
+  expect(render(summary, e)).toContain("até 15 grupos com maior volume");
+});

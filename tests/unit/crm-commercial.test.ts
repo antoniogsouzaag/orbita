@@ -204,3 +204,17 @@ describe("nomes de produtos nos relatórios", () => {
     expect(await crmCommercialSummary({ produto })).toMatchObject({ status: "unavailable", data: null });
   });
 });
+
+it("aceita uma origem com dois-pontos só na gramática do registro de e-mails", async () => {
+  const { crmEmailSchema } = await import("@/lib/crm-aggregates");
+  const valid = ["site:aviso", "a." + "x".repeat(118), "origem_2.v1"];
+  const invalid = ["x", "X:atendimento", "a".repeat(121), ":teste", "canal com nome", "x@exemplo.test", "https://invalido.test"];
+  const data = crmEmailSchema.parse({
+    grupos_de_origem: 19,
+    por_origem: [...valid, ...invalid].map(origem => ({ origem, categoria: "automacao", produto: "privado:nao-exibir" })),
+  });
+  expect(data.por_origem?.map(r => r.origem)).toEqual(valid);
+  expect(data.grupos_de_origem).toBe(19);
+  expect(JSON.stringify(data)).not.toMatch(/privado|@|invalido/);
+  expect(data.por_origem?.every(r => r.produto === null)).toBe(true);
+});

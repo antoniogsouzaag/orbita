@@ -92,10 +92,11 @@ export const crmEmailTotalsSchema = z.object({
   falhas: count.optional(), descadastros: count.optional(),
   taxa_entrega: rate, taxa_abertura: rate, taxa_clique: rate, taxa_resposta: rate,
 });
-const crmEmailSourceSchema = crmEmailTotalsSchema.extend({ origem: z.string().max(200).regex(/^[a-z0-9][a-z0-9._-]*$/i), categoria: z.enum(CRM_EMAIL_CATEGORIES), produto: z.preprocess(sourceProduct, crmProductSchema.nullish()) });
+const crmEmailSourceSchema = crmEmailTotalsSchema.extend({ origem: z.string().regex(/^[a-z0-9][a-z0-9._:-]{1,119}$/), categoria: z.enum(CRM_EMAIL_CATEGORIES), produto: z.preprocess(sourceProduct, crmProductSchema.nullish()) });
 export const crmEmailSchema = z.object({
   consultado_em: z.iso.datetime().optional(), ultima_mensagem_em: z.iso.datetime({ offset: true }).transform(value => new Date(value).toISOString()).nullable().optional(),
   falhas_temporarias: count.optional(), aguardando_entrega: count.optional(), entregues_sem_resposta: count.optional(), agendados_na_janela: count.optional(),
+  grupos_de_origem: count.optional(),
   por_origem: z.preprocess((raw) => {
     if (!Array.isArray(raw)) return undefined;
     const clean = raw.slice(0,15).flatMap(item => {

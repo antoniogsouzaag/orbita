@@ -125,7 +125,29 @@ function EmailBody({ data }: { data: CrmEmailFunnel }) {
     <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted"><div><dt className="inline">Campanhas: </dt><dd className="inline tabular-nums">{data.campanhas ?? "—"}</dd></div><div><dt className="inline">Respostas recebidas (inbound): </dt><dd className="inline tabular-nums">{data.respostas_recebidas ?? "—"}</dd></div></dl>
     <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-xs font-medium">Categorias e origens de envio</summary><div className="mt-3 max-h-72 space-y-3 overflow-auto">
     {!!data.por_categoria && <div className="overflow-x-auto"><table className="w-full text-left text-xs"><caption className="mb-2 text-left text-muted">Categorias retornadas pelo CRM</caption><thead className="text-faint"><tr><th className="py-2 font-normal">Categoria</th><th className="font-normal">Enviados</th><th className="font-normal">Entregues</th><th className="font-normal">Respostas</th></tr></thead><tbody>{CRM_EMAIL_CATEGORIES.filter((category) => data.por_categoria?.[category]).map((category) => <tr key={category} className="border-t border-border"><th className="py-2 font-normal">{category}</th><td>{data.por_categoria?.[category]?.enviados ?? "—"}</td><td>{data.por_categoria?.[category]?.entregues ?? "—"}</td><td>{data.por_categoria?.[category]?.respostas ?? "—"}</td></tr>)}</tbody></table></div>}
-    {!!data.por_origem?.length && <div className="overflow-x-auto"><table className="w-full text-left text-xs"><caption className="mb-3 text-left font-medium">Origens de envio · até 15 com maior volume</caption><thead className="text-faint"><tr>{["Origem", "Enviados", "Entregues", "Respostas", "Falhas", "Descadastros"].map(label => <th className="py-2 pr-3 font-normal" key={label}>{label}</th>)}</tr></thead><tbody>{data.por_origem.map((source, i) => <tr key={`${source.origem}:${i}`} className="border-t border-border"><th className="max-w-52 break-words py-3 pr-3 font-normal">{source.origem}</th><td>{source.enviados ?? "—"}</td><td>{source.entregues ?? "—"}</td><td>{source.respostas ?? "—"}</td><td>{source.falhas ?? "—"}</td><td>{source.descadastros ?? "—"}</td></tr>)}</tbody></table></div>}
+    {!!data.por_origem?.length && <div className="overflow-x-auto">
+      <table className="w-full text-left text-xs">
+        <caption className="mb-3 text-left font-medium">
+          Origens de envio · {data.grupos_de_origem === undefined
+            ? "até 15 grupos com maior volume"
+            : [data.por_origem.length, "de", data.grupos_de_origem, "grupos"].join(" ")}
+        </caption>
+        <thead className="text-faint">
+          <tr>{["Origem e categoria", "Enviados", "Entregues", "Respostas", "Falhas", "Descadastros"].map(label =>
+            <th scope="col" className="py-2 pr-3 font-normal" key={label}>{label}</th>)}</tr>
+        </thead>
+        <tbody>{data.por_origem.map((source, i) =>
+          <tr key={JSON.stringify([source.origem, source.categoria, source.produto, i])} className="border-t border-border">
+            <th scope="row" className="max-w-52 break-words py-3 pr-3 font-normal">
+              {source.origem}
+              <span className="block text-[11px] text-muted">{source.categoria} · {source.produto ?? "Produto não exibido"}</span>
+            </th>
+            <td>{source.enviados ?? "—"}</td><td>{source.entregues ?? "—"}</td>
+            <td>{source.respostas ?? "—"}</td><td>{source.falhas ?? "—"}</td>
+            <td>{source.descadastros ?? "—"}</td>
+          </tr>)}</tbody>
+      </table>
+    </div>}
     </div></details>
   </div>;
 }
