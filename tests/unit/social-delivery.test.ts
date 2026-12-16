@@ -51,3 +51,27 @@ describe("auditoria de entregas", () => {
     expect(kinds(r)).toEqual(["link_quebrado", "post_sem_media_id"]);
   });
 });
+
+describe("limites do destino da entrega", () => {
+  const antigo = "wa.me/556493259857";
+  it.each(["**https://" + antigo + "**", "*" + antigo + "*", antigo + "…", "(www." + antigo + ")", "“" + antigo + "”", "[" + antigo + "]", "👉" + antigo + "!"])("reconhece formatação em %s", text => {
+    expect(hasOldAgLabsWhatsApp(text)).toBe(true);
+  });
+  it.each(["https://exemplo.invalid/#" + antigo, "http://exemplo.invalid/?" + antigo,
+    "https://exemplo.invalid/#https://" + antigo, "https://exemplo.invalid/?texto=https://" + antigo,
+    "https://exemplo.invalid/" + antigo, "user@" + antigo, "outra." + antigo, "https://wa.me/123?text=" + antigo])("ignora endereço citado em %s", text => {
+    expect(hasOldAgLabsWhatsApp(text)).toBe(false);
+  });
+
+  it("não exibe o texto no alerta de páginas duplicadas, quebradas ou desviadas", () => {
+    const pagina = "https://conteudo.aglabs.ia.br/conteudos/guia";
+    const privado = "marcador-de-privacidade";
+    const rows = ["1", "2"].map(media_id => ({ codigo: "GUIA", media_id, mensagem: pagina + "?dest=" + privado + media_id }));
+    const issues = auditDeliveries({ perPost: rows, byCode: [], posts: [], linkStatus: {
+      [pagina + "#" + privado]: 404, ["https://" + antigo + "?text=" + privado]: 404,
+      [pagina + "2?" + privado]: 302,
+    } });
+    expect(issues.map(i => i.kind)).toEqual(["link_quebrado", "link_quebrado", "pagina_repetida", "link_redirecionado"]);
+    expect(JSON.stringify(issues)).not.toMatch(/marcador-de-privacidade|wa\.me|556493259857/);
+  });
+});

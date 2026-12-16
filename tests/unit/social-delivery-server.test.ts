@@ -35,3 +35,26 @@ it("preserva a etapa da origem e separa agendados aguardando ID de publicados se
   expect(result).toMatchObject({ configurado: true, posts_conferidos: 2, agendados_aguardando_media_id: 1, erros: 0,
     problemas: [{ kind: "post_sem_media_id", ref: "published" }] });
 });
+
+it("consulta apenas a página pública canônica, sem telefone, parâmetro ou desvio", async () => {
+  vi.mocked(listSocialPosts).mockResolvedValue([]);
+  const site = "https://conteudo.aglabs.ia.br";
+  const pagina = site + "/conteudos/guia";
+  const antigo = "https://wa.me/556493259857?text=" + encodeURIComponent(pagina + "?privado=teste");
+  const perPost = [antigo, antigo, pagina + "?privado=1", pagina + "#privado",
+    site + ".invalid/privado", site + ":3000/privado", "https://privado@conteudo.aglabs.ia.br/guia",
+    "https://exemplo.invalid/?texto=" + pagina, "http://conteudo.aglabs.ia.br/privado",
+  ].map((mensagem, i) => ({ codigo: "GUIA", media_id: String(100 + i), mensagem }));
+  const api = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.startsWith("https://n8n.example/")) return Response.json({ data: url.includes("NmoSW3oj920vyunS") ? perPost : [] });
+    expect(init).toMatchObject({ method: "HEAD", redirect: "manual" });
+    return new Response(null, { status: 302, headers: { location: antigo } });
+  });
+  vi.stubGlobal("fetch", api);
+  const result = await runDeliveryAudit();
+  expect(api.mock.calls.filter(([s]) => !s.startsWith("https://n8n.example/")).map(([s]) => s)).toEqual([pagina]);
+  expect(result).toMatchObject({ links_testados: 1, erros: 2, problemas: [
+    { kind: "whatsapp_antigo" }, { kind: "whatsapp_antigo" }, { kind: "pagina_repetida" }, { kind: "link_redirecionado" },
+  ] });
+  expect(JSON.stringify(result)).not.toMatch(/privado|wa\.me|556493259857|%3A|invalid/);
+});

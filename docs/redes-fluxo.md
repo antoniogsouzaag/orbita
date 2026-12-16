@@ -2,6 +2,8 @@
 
 ## Conferência do WhatsApp nas entregas
 
+Na auditoria, a conferência automática de disponibilidade usa somente o caminho da página de conteúdo da AG LABS com HTTPS, sem parâmetros, fragmentos ou credenciais. Links para WhatsApp ou para outros domínios não são visitados. Redirecionamentos são sinalizados para conferência em separado. A checagem do endereço antigo considera o destino direto, inclusive entre asteriscos ou antes de reticências. Não busca o número dentro do texto de outro link.
+
 Quando houver palavra-chave da AG LABS e mensagem de entrega, compare o link com o WhatsApp oficial no manual de Políticas Comerciais. O checklist reconhece o link curto antigo sem o nono dígito. Permite guardar o rascunho e a revisão, mas pede correção antes da aprovação e do agendamento. A regra não obriga a incluir WhatsApp. Ela não valida o titular, a disponibilidade da linha nem todos os formatos de telefone.
 
 Na auditoria de entregas, confira separadamente a origem na Órbita, as linhas por post e a resposta geral por palavra-chave. Alterar uma tabela não corrige a outra. A posição em uma leitura serve para distinguir linhas com o mesmo código. Localize a publicação pelo identificador da mídia antes de editar. A conferência do WhatsApp é local, não abre o link, não altera registros e não envia respostas.

@@ -1,5 +1,5 @@
 import "server-only";
-import { auditDeliveries, linksIn, type ByCodeRow, type PerPostRow } from "@/lib/social-delivery";
+import { auditDeliveries, contentPages, type ByCodeRow, type PerPostRow } from "@/lib/social-delivery";
 import { listSocialPosts } from "./social-posts";
 import { n8nInstances } from "./ops";
 
@@ -49,7 +49,7 @@ async function readTable<T>(key: keyof typeof DELIVERY_TABLES): Promise<T[] | nu
 let lastErrors: string[] = [];
 
 async function status(url: string) {
-  try { return (await fetch(url, { method: "HEAD", redirect: "follow", cache: "no-store", signal: AbortSignal.timeout(8_000) })).status; }
+  try { return (await fetch(url, { method: "HEAD", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(8_000) })).status; }
   catch { return 0; }
 }
 
@@ -58,7 +58,7 @@ export async function runDeliveryAudit() {
   const [perPost, byCode, posts] = await Promise.all([readTable<PerPostRow>("perPost"), readTable<ByCodeRow>("byCode"), listSocialPosts()]);
   if (!perPost || !byCode) return { configurado: true as const, erro: `Tabela não encontrada: ${!perPost ? DELIVERY_TABLES.perPost : DELIVERY_TABLES.byCode}.`, detalhe: lastErrors };
   const live = posts.filter(p => p.brand === "aglabs" && p.network === "instagram" && ["agendado", "publicado"].includes(p.stage) && p.checks?.keyword);
-  const links = [...new Set([...perPost, ...byCode].flatMap(r => linksIn(r.mensagem)).filter(l => /conteudo\.aglabs\.ia\.br/.test(l)))];
+  const links = [...new Set([...perPost, ...byCode].flatMap(r => contentPages(r.mensagem)))];
   const linkStatus = Object.fromEntries(await Promise.all(links.map(async l => [l, await status(l)] as const)));
   const issues = auditDeliveries({ perPost, byCode, linkStatus, posts: live.map(p => ({
     id: p.id, title: p.title, keyword: p.checks!.keyword!, mediaId: p.checks?.mediaId,
