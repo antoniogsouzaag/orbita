@@ -32,7 +32,7 @@ export const socialPostSchema = z.object({
 });
 export type SocialPostInput = z.input<typeof socialPostSchema>;
 
-const asQuality = (p: Pick<SocialPost, "network" | "hook" | "caption" | "cta" | "mediaUrl" | "referenceUrl" | "scheduledAt" | "checks">) => ({ ...p, network: p.network as SocialNetwork });
+const asQuality = (p: Pick<SocialPost, "brand" | "network" | "hook" | "caption" | "cta" | "mediaUrl" | "referenceUrl" | "scheduledAt" | "checks">) => ({ ...p, network: p.network as SocialNetwork });
 
 export async function listSocialPosts(): Promise<SocialPost[]> {
   const db = await getDb();

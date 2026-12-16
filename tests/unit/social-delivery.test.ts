@@ -1,11 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { auditDeliveries, linksIn } from "@/lib/social-delivery";
+import { auditDeliveries, hasOldAgLabsWhatsApp, linksIn } from "@/lib/social-delivery";
 
 const byCode = [{ codigo: "PROMPT", mensagem: "Biblioteca: https://aglabs.app.br/prompts" }, { codigo: "LUXO", mensagem: "https://conteudo.aglabs.ia.br/conteudos/luxo" }];
 const perPost = [{ codigo: "PROMPT", media_id: "111", mensagem: "Aqui: https://conteudo.aglabs.ia.br/conteudos/bolsa." }];
 const kinds = (i: { kind: string }[]) => i.map(x => x.kind);
 
 describe("auditoria de entregas", () => {
+  it.each(["https://wa.me/556493259857", "WHATSAPP (WA.ME/556493259857).", "Acesse https://wa.me/556493259857?text=teste", "https://www.wa.me/+556493259857/"])("reconhece o link antigo em %s", value => {
+    expect(hasOldAgLabsWhatsApp(value)).toBe(true);
+  });
+  it.each([undefined, null, "wa.me/5564993259857", "wa.me/5564932598571", "wa.me/556493259857teste", "outra-wa.me/556493259857", "https://exemplo.wa.me/556493259857", "https://exemplo.invalid/wa.me/556493259857", "https://wa.me/123?text=556493259857", "texto sem número"])("não interpreta outro destino em %s", value => {
+    expect(hasOldAgLabsWhatsApp(value)).toBe(false);
+  });
+  it("separa a origem, as linhas específicas e a tabela geral sem exibir a mensagem", () => {
+    const mensagem = "Trecho reservado https://wa.me/556493259857?text=privado";
+    const items = auditDeliveries({
+      perPost: [{ ...perPost[0], mensagem }, { ...perPost[0], media_id: "222", mensagem }],
+      byCode: [{ ...byCode[0], mensagem }],
+      posts: [{ id: "post1", title: "Rascunho", keyword: "PROMPT", stage: "agendado", deliveryMessage: mensagem }],
+    });
+    expect(items).toHaveLength(4);
+    expect(items.every(i => i.kind === "whatsapp_antigo" && i.level === "erro")).toBe(true);
+    expect(new Set(items.map(i => i.message)).size).toBe(4);
+    expect(items.find(i => i.ref === "post1")?.message).toContain("Órbita");
+    expect(JSON.stringify(items)).not.toMatch(/reservado|wa\.me|privado|556493259857/);
+  });
   it("extrai links sem pontuação final", () => expect(linksIn("veja https://a.com/x. e https://b.com")).toEqual(["https://a.com/x", "https://b.com"]));
   it("post ok não gera problema", () => expect(auditDeliveries({ perPost, byCode, posts: [{ id: "p", title: "Bolsa", keyword: "prompt", mediaId: "111" }] })).toEqual([]));
   it("post sem linha por post cai no genérico", () => expect(kinds(auditDeliveries({ perPost, byCode, posts: [{ id: "p", title: "Potes", keyword: "PROMPT", mediaId: "222" }] }))).toEqual(["so_fallback"]));

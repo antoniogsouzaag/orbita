@@ -1,4 +1,5 @@
 /** Regras do pipeline editorial de redes sociais (puras, sem acesso a banco). */
+import { hasOldAgLabsWhatsApp, reviewWhatsApp } from "./social-delivery";
 
 export const SOCIAL_BRANDS = ["aglabs", "members", "mecard", "barberias"] as const;
 export type SocialBrand = (typeof SOCIAL_BRANDS)[number];
@@ -42,6 +43,7 @@ export type SocialChecks = {
 };
 
 export type QualityInput = {
+  brand?: string;
   network: SocialNetwork;
   hook?: string | null;
   caption?: string | null;
@@ -72,6 +74,9 @@ export function qualityChecks(post: QualityInput): QualityCheck[] {
       { key: "keywordInCaption", label: `Legenda pede a palavra ${kw.toUpperCase()}`, ok: caption.toUpperCase().includes(kw.toUpperCase()), required: true },
       { key: "pageUrl", label: "Página do conteúdo gratuito", ok: isUrl(page), required: true },
       { key: "deliveryMessage", label: "Mensagem da DM com o link da página", ok: Boolean(message && page && message.includes(page)), required: true },
+      ...(post.brand === "aglabs" && hasOldAgLabsWhatsApp(message)
+        ? [{ key: "deliveryWhatsApp", label: reviewWhatsApp, ok: false, required: true }]
+        : []),
     ] : []),
     { key: "reference", label: "Referência/fonte registrada", ok: isUrl(post.referenceUrl), required: false },
     { key: "hashtags", label: "Até 5 hashtags", ok: (caption.match(/#[\p{L}\d_]+/gu)?.length ?? 0) <= 5, required: false },
