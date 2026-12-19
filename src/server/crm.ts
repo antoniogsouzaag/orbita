@@ -98,6 +98,7 @@ async function requestCrm<T>(name: string, args: Record<string, unknown>): Promi
 }
 
 let cache: { at: number; value: CrmOverview } | null = null;
+let overviewInFlight: Promise<CrmOverview> | null = null;
 
 export type CrmOverview =
   | { configured: false }
@@ -108,6 +109,21 @@ export type CrmOverview =
 export async function crmOverview(maxAgeMs = 60_000): Promise<CrmOverview> {
   if (!crmConfigured()) return { configured: false };
   if (cache && Date.now() - cache.at < maxAgeMs) return cache.value;
+  if (overviewInFlight) return overviewInFlight;
+  const request = loadCrmOverview().then(value => {
+    // Uma leitura anterior à atualização manual não pode repovoar o cache.
+    if (overviewInFlight === request && value.configured && value.ok) {
+      cache = { at: Date.now(), value };
+    }
+    return value;
+  }).finally(() => {
+    if (overviewInFlight === request) overviewInFlight = null;
+  });
+  overviewInFlight = request;
+  return request;
+}
+
+async function loadCrmOverview(): Promise<CrmOverview> {
   let value: CrmOverview;
   try {
     const [summary, mine, due] = await Promise.all([
@@ -122,11 +138,11 @@ export async function crmOverview(maxAgeMs = 60_000): Promise<CrmOverview> {
   } catch (e) {
     value = { configured: true, ok: false, error: e instanceof Error ? e.message : String(e) };
   }
-  cache = { at: Date.now(), value };
   return value;
 }
 
 export function clearCrmCache() {
   cache = null;
+  overviewInFlight = null;
   aggregateCache.clear();
 }
