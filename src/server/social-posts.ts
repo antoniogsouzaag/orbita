@@ -5,7 +5,7 @@ import { getDb } from "@/db";
 import { socialPosts, type SocialPost } from "@/db/schema";
 import { invalidateDeliveries } from "./social-deliveries";
 import { postStoredMedia, removePostObjects } from "./social-media";
-import { nextFreeSlot, SOCIAL_BRANDS, SOCIAL_FORMATS, SOCIAL_NETWORKS, SOCIAL_STAGES, stageError, type SocialNetwork, type SocialStage } from "@/lib/social-pipeline";
+import { alreadyPublishedError, nextFreeSlot, SOCIAL_BRANDS, SOCIAL_FORMATS, SOCIAL_NETWORKS, SOCIAL_STAGES, stageError, type SocialNetwork, type SocialStage } from "@/lib/social-pipeline";
 
 const optionalText = (max: number) => z.string().trim().max(max).transform(v => v || null).nullable().optional();
 const optionalUrl = z.string().trim().max(2000).transform(v => v || null).nullable().optional().refine(v => !v || /^https?:\/\//.test(v), "Use um link http(s).");
@@ -80,7 +80,8 @@ export async function updateSocialPost(id: string, raw: unknown) {
 export async function moveSocialPost(id: string, stage: SocialStage) {
   const to = z.enum(SOCIAL_STAGES).parse(stage);
   const before = await current(id);
-  const error = stageError(asQuality(before), to);
+  // Aprovar = agendar: post que já saiu nem muda de etapa, para não parecer que falta agendar.
+  const error = (to === "aprovado" ? alreadyPublishedError(before) : null) ?? stageError(asQuality(before), to);
   if (error) throw new Error(error);
   const db = await getDb();
   invalidateDeliveries();
