@@ -68,18 +68,20 @@ export function sameCaption(remote: string | null | undefined, caption: string |
 }
 
 /**
- * Link público comparável: sem protocolo, www, parâmetros, âncora e barra final. No YouTube o `v` fica, porque é ele que
- * diz qual é o vídeo. No Instagram, `/p/`, `/reel/` e `/perfil/p/` com o mesmo código são o mesmo post. Link sem caminho
- * (só o domínio) não identifica post nenhum e devolve null.
+ * Link público comparável: sem protocolo, `www.` ou `m.`, parâmetros, âncora e barra final. No YouTube e no Facebook,
+ * `v`, `story_fbid` e `fbid` ficam, porque podem ser a única parte que diz qual é o post. No Instagram, `/p/`, `/reel/` e
+ * `/perfil/p/` com o mesmo código são o mesmo post. Link sem caminho (só o domínio) não identifica post nenhum e devolve null.
  */
 export function linkKey(url: string | null | undefined): string | null {
   try {
     const u = new URL((url ?? "").trim());
-    const host = u.hostname.replace(/^www\./, ""), path = u.pathname.replace(/\/+$/, ""), v = u.searchParams.get("v");
+    const host = u.hostname.replace(/^(?:www|m)\./, ""), path = u.pathname.replace(/\/+$/, "");
     if (!path) return null;
     const code = host === "instagram.com" && path.match(/^(?:\/[^/]+)?\/(?:p|reels?|tv)\/([^/]+)$/)?.[1];
     if (code) return `${host}/p/${code}`;
-    return `${host}${path}${v && /(^|\.)youtube\.com$/.test(host) ? `?v=${v}` : ""}`;
+    // No YouTube e no Facebook, o código do post pode estar só nos parâmetros.
+    const ids = /(^|\.)(youtube|facebook)\.com$/.test(host) ? ["v", "story_fbid", "fbid"].flatMap(k => u.searchParams.get(k) ? [`${k}=${u.searchParams.get(k)}`] : []) : [];
+    return `${host}${path}${ids.length ? `?${ids.join("&")}` : ""}`;
   } catch { return null; }
 }
 

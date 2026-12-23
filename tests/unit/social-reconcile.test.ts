@@ -18,6 +18,18 @@ describe("link comparável", () => {
     expect(linkKey("https://www.youtube.com/watch?v=aaa&t=10")).toBe(linkKey("https://youtube.com/watch?v=aaa"));
     expect(linkKey("https://www.youtube.com/watch?v=aaa")).not.toBe(linkKey("https://www.youtube.com/watch?v=bbb"));
   });
+  it.each([
+    ["permalink.php", "https://www.facebook.com/permalink.php?story_fbid=111&id=9", "https://www.facebook.com/permalink.php?story_fbid=222&id=9"],
+    ["watch", "https://www.facebook.com/watch/?v=111", "https://www.facebook.com/watch/?v=222"],
+    ["photo.php", "https://www.facebook.com/photo.php?fbid=111", "https://www.facebook.com/photo.php?fbid=222"],
+  ])("no Facebook, o código que vem nos parâmetros diz qual é o post: %s", (_, link, other) => {
+    expect(linkKey(link)).not.toBe(linkKey(other));
+    expect(linkKey(`${link}&ref=x`)).toBe(linkKey(link));
+    expect(linkKey(link.replace("www.", "m."))).toBe(linkKey(link));
+  });
+  it("m. no começo do endereço não muda o vídeo do YouTube", () => {
+    expect(linkKey("https://m.youtube.com/watch?v=aaa")).toBe(linkKey("https://www.youtube.com/watch?v=aaa"));
+  });
   it("vazio, texto solto e link sem caminho não identificam post", () => {
     for (const none of [null, undefined, "", "instagram", "https://www.instagram.com/"]) expect(linkKey(none)).toBeNull();
   });
