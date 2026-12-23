@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarGaps, deliveryChecks, nextFreeSlot, qualityScore, stageError } from "@/lib/social-pipeline";
+import { awaitsPostizCheck, calendarGaps, deliveryChecks, nextFreeSlot, qualityScore, stageError } from "@/lib/social-pipeline";
 
 const good = { network: "instagram" as const, hook: "Pare de perder 5h por semana", caption: "Legenda #ia #automacao", cta: 'Comente "GUIA"', mediaUrl: "https://cdn.example.com/a.mp4", referenceUrl: "https://example.com", scheduledAt: "2026-11-02T12:00:00-03:00", checks: {} };
 
@@ -75,5 +75,20 @@ describe("próximo dia livre às 20h", () => {
       { brand: "mecard", stage: "agendado", scheduledAt: brt("2026-11-04T20:00:00") },
     ];
     expect(nextFreeSlot(posts, "aglabs", brt("2026-11-02T09:00:00"))).toEqual(brt("2026-11-04T20:00:00"));
+  });
+});
+
+describe("agendado que passou da data", () => {
+  const now = new Date("2026-12-23T19:00:00Z"), antes = new Date("2026-12-22T23:00:00Z");
+  const postiz = { postId: "p", integrationId: "ig", scheduledFor: antes.toISOString(), at: antes.toISOString() };
+  it("só espera conferência quando está sem vínculo com o Postiz", () => {
+    expect(awaitsPostizCheck({ stage: "agendado", scheduledAt: antes, checks: {} }, now)).toBe(true);
+    expect(awaitsPostizCheck({ stage: "agendado", scheduledAt: antes.toISOString(), checks: null }, now)).toBe(true);
+    expect(awaitsPostizCheck({ stage: "agendado", scheduledAt: antes, checks: { postiz } }, now)).toBe(false);
+  });
+  it("não vale para data à frente, sem data ou outra etapa", () => {
+    expect(awaitsPostizCheck({ stage: "agendado", scheduledAt: new Date("2026-12-24T12:00:00Z") }, now)).toBe(false);
+    expect(awaitsPostizCheck({ stage: "agendado", scheduledAt: null }, now)).toBe(false);
+    expect(awaitsPostizCheck({ stage: "aprovado", scheduledAt: antes }, now)).toBe(false);
   });
 });

@@ -140,6 +140,11 @@ export function alreadyPublishedError(post: { publishedUrl?: string | null; chec
   return direto ? `Este post já foi publicado${post.publishedUrl ? ` (${post.publishedUrl})` : ""}. Nada foi enviado de novo ao Postiz.` : null;
 }
 
+/** Agendado sem vínculo com o Postiz e com a data vencida: falta conferir se saiu (o fechamento faz o mesmo à noite). */
+export function awaitsPostizCheck(post: { stage: string; scheduledAt?: Date | string | null; checks?: SocialChecks | null }, now = new Date()) {
+  return post.stage === "agendado" && !post.checks?.postiz && Boolean(post.scheduledAt) && new Date(post.scheduledAt!).getTime() < now.getTime();
+}
+
 const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
 /** Agenda dos próximos `days` dias por marca, marcando lacunas (dias sem post agendado/aprovado). */
