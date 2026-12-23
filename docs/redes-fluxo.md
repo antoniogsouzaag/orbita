@@ -113,6 +113,7 @@ Sem data marcada, o Órbita sugere o próximo horário livre da grade. Nada é p
 - **Fechamento** (`/api/cron/redes`, todo dia às 00h15 de Brasília): post publicado vira **Publicado**, com link e `media_id` (o `releaseId`); erro vira **Falhou**, com o motivo nas notas.
 - **Post que saiu direto pelo Postiz** (ou foi apagado e refeito por lá, com outro id): o fechamento também encerra o cartão em Agendado cuja data já passou e que está sem vínculo, ou com vínculo para um post que não existe mais. Com link no cartão, só vale o post com o mesmo link, na mesma marca e rede. Sem link, vale a legenda, desde que um único post sirva e tenha saído a até um dia da data marcada. Na dúvida, o cartão fica como está.
 - **Trava contra repetição:** cartão com link publicado e sem vínculo com o Postiz, ou vinculado pelo fechamento, não pode ser aprovado nem agendado de novo, nem nas outras redes. Vale para a tela, para os agentes e para a nova tentativa automática. Se o link foi colado por engano, apague o link do cartão.
+- **Avisos na tela:** o cartão em Agendado sem vínculo e com a data vencida mostra "passou da data, falta conferir" (ou "já publicado, falta conferir", se tem o link) no lugar de "Sai …", e a janela do post oferece **Conferir no Postiz**. Post que a trava acima barra mostra o motivo, com o campo do link para corrigir, e não oferece Aprovar nem Agendar.
 - **Mudanças depois de agendado** não vão para o Postiz. Para trocar algo, edite no Postiz ou cancele e reaprove.
 - **Agentes** não marcam Agendado nem Publicado: esses estados vêm só do Postiz.
 

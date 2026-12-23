@@ -15,7 +15,7 @@ import type { SocialPost } from "@/db/schema";
 import type { ExternalPost } from "@/lib/social-postiz";
 import {
   BRAND_LABELS, CAPTION_LIMITS, NETWORK_LABELS, SOCIAL_BRANDS, SOCIAL_FORMATS, SOCIAL_NETWORKS, STAGE_LABELS,
-  calendarGaps, deliveryChecks, qualityScore, type SocialBrand, type SocialNetwork, type SocialStage,
+  alreadyPublishedError, awaitsPostizCheck, calendarGaps, deliveryChecks, qualityScore, type SocialBrand, type SocialNetwork, type SocialStage,
 } from "@/lib/social-pipeline";
 
 type Tab = "hoje" | "producao" | "calendario" | "metricas";
@@ -100,7 +100,10 @@ function Kpi({ label, value, tone }: { label: string; value: number; tone?: "war
   return <span><span className={`mr-1 text-sm font-semibold tabular-nums ${tone === "warning" ? "text-warning" : tone === "accent" ? "text-accent" : "text-fg"}`}>{value}</span>{label}</span>;
 }
 
+/** Mesma regra que o servidor aplica ao aprovar e agendar (alreadyPublishedError), dita antes do clique. */
+const ALREADY_OUT = "Este post já está no ar e não pode ser enviado de novo.";
 function stageNote(p: SocialPost) {
+  if (awaitsPostizCheck(p) || (p.stage === "aprovado" && alreadyPublishedError(p))) return p.publishedUrl ? "já publicado, falta conferir" : "passou da data, falta conferir";
   if (p.stage === "aprovado" && p.checks?.agendamento?.pendente) return "agendamento pendente (limite do Postiz)";
   if (p.stage === "aprovado") return "aprovado, falta agendar";
   if (p.stage === "falhou") return "falhou no Postiz";
@@ -197,7 +200,8 @@ function ReviewCard({ post: p, onOpen }: { post: SocialPost; onOpen: () => void 
   const media = usePostMedia(p.id, p.mediaUrl ?? "");
   const [adjusting, setAdjusting] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
-  const missing = [...blockers(p), ...(media.avisos ?? [])];
+  const out = alreadyPublishedError(p);
+  const missing = [...(out ? [ALREADY_OUT] : []), ...blockers(p), ...(media.avisos ?? [])];
   const going = media.items?.filter(m => m.uso === "vai") ?? null;
   const caption = p.caption?.trim() ?? "";
   // Na prévia de duas linhas, linha em branco não ocupa espaço.
@@ -257,10 +261,10 @@ function Board({ posts, onOpen }: { posts: SocialPost[]; onOpen: (p: SocialPost)
 function PostCard({ post: p, onOpen }: { post: SocialPost; onOpen: () => void }) {
   const missing = blockers(p);
   const note = stageNote(p);
-  const status = p.stage === "agendado" ? `Sai ${fmt(postizOf(p)?.scheduledFor ?? p.scheduledAt)}`
+  const status = p.stage === "agendado" && !note ? `Sai ${fmt(postizOf(p)?.scheduledFor ?? p.scheduledAt)}`
     : p.stage === "publicado" ? (p.publishedUrl ? "Publicado" : "Publicado, sem link")
     : note ?? (missing.length ? `Falta ${missing.length} ${missing.length === 1 ? "item" : "itens"}` : "Pronto para revisão");
-  const warn = p.stage === "falhou" || p.stage === "aprovado" || (["ideia", "briefing", "rascunho"].includes(p.stage) && missing.length > 0);
+  const warn = p.stage === "falhou" || p.stage === "aprovado" || (p.stage === "agendado" && Boolean(note)) || (["ideia", "briefing", "rascunho"].includes(p.stage) && missing.length > 0);
   return <article className="overflow-hidden rounded-2xl border border-border bg-surface transition hover:border-accent/30">
     <button type="button" onClick={onOpen} className="block w-full text-left">
       <div className="relative aspect-[4/5] bg-surface-2">
@@ -334,6 +338,9 @@ function PostForm({ post, defaultBrand, onDone }: { post: SocialPost | null; def
   const missing = [...q.blocking.map(c => c.label), ...(media.avisos ?? [])];
   const tab = (k: typeof view, label: string, badge?: string) => <button type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-md px-2.5 py-1 text-xs ${view === k ? "bg-surface-2 text-fg" : "text-muted hover:text-fg"}`}>{label}{badge && <span className="ml-1 text-warning">{badge}</span>}</button>;
   const postiz = post ? postizOf(post) : undefined;
+  const out = post ? alreadyPublishedError(post) : null;
+  const awaits = post ? awaitsPostizCheck(post) : false;
+  const canCheck = Boolean(post) && !postiz && (post!.stage === "aprovado" || post!.stage === "falhou" || awaits);
   const pendentes = postiz?.erros ? Object.entries(postiz.erros).filter(([, m]) => m !== "sem canal" && !m.startsWith("carrossel com vídeo")) : [];
   const hasMedia = /^https?:\/\//.test(f.mediaUrl);
   const going = media.items?.filter(m => m.uso === "vai") ?? null;
@@ -383,14 +390,19 @@ function PostForm({ post, defaultBrand, onDone }: { post: SocialPost | null; def
         <p className="text-[11px] text-faint">Nas outras redes o último slide vira a tela final (curte, comenta, compartilha), porque só o Instagram tem a automação da palavra-chave.</p>
       </div>}
       {postiz && <p className="text-[11px] text-muted">Agendado para {fmt(postiz.scheduledFor)}{postiz.canais ? ` em ${Object.keys(postiz.canais).map(n => NETWORK_LABELS[n as SocialNetwork] ?? n).join(", ")}` : ""}.{pendentes.length ? ` Ficou para depois: ${pendentes.map(([n, m]) => `${NETWORK_LABELS[n as SocialNetwork] ?? n} (${m})`).join("; ")}.` : ""}</p>}
-      {post?.stage === "aprovado" && !postiz && <p className="rounded-xl bg-warning/5 px-3 py-2 text-[11px] text-warning">{post.checks?.agendamento?.pendente ? `${post.checks.agendamento.motivo} O fechamento da noite tenta de novo.` : "Aprovado, mas ainda não está no Postiz."} Se ele já saiu direto pelo Postiz, use Conferir no Postiz.</p>}
+      {out && post?.stage !== "publicado" && <div className="space-y-2 rounded-xl bg-warning/5 px-3 py-2 text-[11px] text-warning">
+        <p>{ALREADY_OUT}{canCheck ? " Use Conferir no Postiz para fechar este cartão." : ""}</p>
+        {!postiz && <Field label="Link do post publicado (apague só se estiver errado)"><Input value={f.publishedUrl} onChange={e => set("publishedUrl", e.target.value)} /></Field>}
+      </div>}
+      {awaits && !out && <p className="rounded-xl bg-warning/5 px-3 py-2 text-[11px] text-warning">A data passou e este post não tem vínculo com o Postiz. Use Conferir no Postiz para ver se ele saiu.</p>}
+      {post?.stage === "aprovado" && !postiz && !out && <p className="rounded-xl bg-warning/5 px-3 py-2 text-[11px] text-warning">{post.checks?.agendamento?.pendente ? `${post.checks.agendamento.motivo} O fechamento da noite tenta de novo.` : "Aprovado, mas ainda não está no Postiz."} Se ele já saiu direto pelo Postiz, use Conferir no Postiz.</p>}
       {post?.checks?.arquivo && <p className="text-[11px] text-faint">{post.checks.arquivo.removidas} arquivo(s) saíram do armazenamento em {fmt(post.checks.arquivo.at)} (retenção); a capa ficou de registro.</p>}
       <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
         {post && <Button size="sm" variant="ghost" className="mr-auto text-muted" disabled={pending} onClick={remove}><Trash2 />Excluir</Button>}
-        {post && (post.stage === "aprovado" || post.stage === "falhou") && !postiz && <Button size="sm" variant="ghost" disabled={pending} onClick={checkPostiz}><RefreshCw />Conferir no Postiz</Button>}
-        {post && (pendentes.length > 0 || (post.stage === "aprovado" && !postiz)) && <Button size="sm" variant="outline" disabled={pending} onClick={scheduleNow}>{pending && <Loader2 className="animate-spin" />}{postiz ? "Agendar nas outras redes" : "Agendar no Postiz"}</Button>}
+        {canCheck && <Button size="sm" variant="ghost" disabled={pending} onClick={checkPostiz}><RefreshCw />Conferir no Postiz</Button>}
+        {post && !out && (pendentes.length > 0 || (post.stage === "aprovado" && !postiz)) && <Button size="sm" variant="outline" disabled={pending} onClick={scheduleNow}>{pending && <Loader2 className="animate-spin" />}{postiz ? "Agendar nas outras redes" : "Agendar no Postiz"}</Button>}
         <Button size="sm" variant="ghost" disabled={pending || !f.title.trim()} onClick={save}>{pending ? "Salvando…" : "Salvar"}</Button>
-        {post?.stage === "revisao" && <ApproveControl post={post} blocked={pending || media.items === null || missing.length > 0} onDone={onDone} before={async () => {
+        {post?.stage === "revisao" && <ApproveControl post={post} blocked={pending || Boolean(out) || media.items === null || missing.length > 0} onDone={onDone} before={async () => {
           const r = await updateSocialPostAction(post.id, payload());
           if (!r.ok) toast.error(r.error);
           return r.ok;
