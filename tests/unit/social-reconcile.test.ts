@@ -1,7 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { channelIdentity, reconcileExternal, type PostizChannel } from "@/lib/social-postiz";
+import { channelIdentity, linkKey, reconcileExternal, type PostizChannel } from "@/lib/social-postiz";
 
 const ch = (id: string, name: string, identifier = "instagram-standalone", customer: PostizChannel["customer"] = null): PostizChannel => ({ id, name, identifier, customer });
+
+describe("link comparável", () => {
+  it("ignora protocolo, www, parâmetros, âncora e barra final", () => {
+    const key = linkKey("https://www.instagram.com/p/DgLqRcfCdFh/");
+    for (const same of ["http://instagram.com/p/DgLqRcfCdFh", "https://www.instagram.com/p/DgLqRcfCdFh/?igsh=abc#topo", " https://www.instagram.com/p/DgLqRcfCdFh// "]) expect(linkKey(same)).toBe(key);
+    expect(linkKey("https://www.instagram.com/p/DgLqRcfCdFH/")).not.toBe(key); // o código diferencia maiúsculas
+  });
+  it("no Instagram, /p/, /reel/ e o link com o perfil são o mesmo post; perfil sozinho não é post", () => {
+    const key = linkKey("https://www.instagram.com/p/DgLqRcfCdFh/");
+    for (const same of ["https://www.instagram.com/reel/DgLqRcfCdFh/", "https://www.instagram.com/reels/DgLqRcfCdFh", "https://www.instagram.com/mecard.app/p/DgLqRcfCdFh/"]) expect(linkKey(same)).toBe(key);
+    expect(linkKey("https://www.instagram.com/mecard.app/")).not.toBe(linkKey("https://www.instagram.com/p/mecard.app/"));
+  });
+  it("no YouTube, o vídeo continua fazendo parte do link", () => {
+    expect(linkKey("https://www.youtube.com/watch?v=aaa&t=10")).toBe(linkKey("https://youtube.com/watch?v=aaa"));
+    expect(linkKey("https://www.youtube.com/watch?v=aaa")).not.toBe(linkKey("https://www.youtube.com/watch?v=bbb"));
+  });
+  it("vazio, texto solto e link sem caminho não identificam post", () => {
+    for (const none of [null, undefined, "", "instagram", "https://www.instagram.com/"]) expect(linkKey(none)).toBeNull();
+  });
+});
 
 describe("conciliação Postiz", () => {
   const channels = [ch("c1", "mecard.app", "instagram-standalone", { id: "93b212db-9b05-4841-a6ba-e0bcc2c70837", name: "Mecard" }), ch("c2", "Barberias", "tiktok"), ch("c3", "Pessoal")];

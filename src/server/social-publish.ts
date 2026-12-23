@@ -5,8 +5,8 @@ import { getDb } from "@/db";
 import { socialMedia, socialPosts, type SocialPost } from "@/db/schema";
 import { retryAfterMs } from "@/lib/rate-window";
 import { clearPostizBudget, createBudget, loadPostizBudget, POSTIZ_POST_LIMIT, postizBudget, savePostizBudget } from "./postiz-budget";
-import { buildSchedulePayload, captionFor, channelIdentity, fanoutNetworks, isVideoFormat, mediaForNetwork, pickChannel, planMedia, reconcileExternal, sameCaption, type PostizChannel, type PostizMedia, type RemoteListedPost } from "@/lib/social-postiz";
-import { NETWORK_LABELS, nextFreeSlot, stageError, type SocialBrand, type SocialChecks, type SocialNetwork } from "@/lib/social-pipeline";
+import { buildSchedulePayload, captionFor, channelIdentity, fanoutNetworks, isVideoFormat, matchOverdue, mediaForNetwork, pickChannel, planMedia, reconcileExternal, sameCaption, type PostizChannel, type PostizMedia, type RemoteListedPost } from "@/lib/social-postiz";
+import { alreadyPublishedError, NETWORK_LABELS, nextFreeSlot, stageError, type SocialBrand, type SocialChecks, type SocialNetwork } from "@/lib/social-pipeline";
 import { getSocialMedia } from "./social-media";
 import { invalidateDeliveries } from "./social-deliveries";
 
@@ -144,11 +144,14 @@ const MIN_LEAD_MS = 5 * 60_000;
  * cria o post no canal da marca e muda a etapa para Agendado. Idempotente: rede que já tem id do Postiz não é recriada.
  * Se o limite do Postiz acabar no meio, o canal principal sai e as outras redes ficam anotadas para depois;
  * se nem o principal couber, o post fica em Aprovado com o agendamento pendente (o fechamento tenta de novo).
+ * Post que já saiu fora deste caminho (alreadyPublishedError) é recusado antes de qualquer pedido ao Postiz.
  */
 export async function scheduleSocialPost(id: string, opts: ScheduleOptions = {}) {
   const db = await getDb();
   const [post] = await db.select().from(socialPosts).where(eq(socialPosts.id, id));
   if (!post) throw new Error("Post não encontrado.");
+  const jaSaiu = alreadyPublishedError(post);
+  if (jaSaiu) throw new Error(jaSaiu);
   // A conta de criações vem do banco (sobrevive a deploy) e volta para lá no fim, deu certo ou não.
   await loadPostizBudget();
   try { return await schedule(post, opts); }
@@ -272,19 +275,30 @@ type RemotePost = { id: string; state?: string; publishDate?: string; releaseURL
  * Fechamento: posts agendados que o Postiz já publicou viram Publicado com link e media_id; erro vira Falhou.
  * Também acha post que saiu direto pelo Postiz (ficou em Aprovado ou Falhou na Órbita): mesma legenda, já publicado,
  * no canal principal da marca e sem vínculo com outro post. Esse vira Publicado com o link e o media_id do Postiz.
+ * O mesmo vale para o cartão em Agendado cuja data já passou e que está sem vínculo, ou com vínculo para um post que não
+ * existe mais no Postiz (apagado e refeito por lá, com outro id). A regra é mais estrita (matchOverdue): pelo link
+ * publicado ou, sem link, pela legenda quando só um post serve. Sem vínculo, a procura começa na data do cartão e dura
+ * 90 dias.
  */
+const OVERDUE_DAYS = 90;
 export async function syncScheduledPosts(now = new Date()) {
   const db = await getDb();
   const rows = await db.select().from(socialPosts).where(inArray(socialPosts.stage, ["agendado", "aprovado", "falhou"]));
   const scheduled = rows.filter(p => p.stage === "agendado" && postizOf(p));
   const day = 86_400_000;
   const unlinked = rows.filter(p => p.stage !== "agendado" && !postizOf(p) && p.caption && now.getTime() - p.updatedAt.getTime() < 30 * day);
-  if (!scheduled.length && !unlinked.length) return { checked: 0, published: 0, failed: 0, linked: 0 };
+  const loose = rows.filter(p => p.stage === "agendado" && !postizOf(p) && p.scheduledAt && p.scheduledAt < now && now.getTime() - p.scheduledAt.getTime() < OVERDUE_DAYS * day);
+  if (!scheduled.length && !unlinked.length && !loose.length) return { checked: 0, published: 0, failed: 0, linked: 0 };
   const times = [...scheduled.map(p => new Date(postizOf(p)!.scheduledFor).getTime()), ...(unlinked.length ? [now.getTime() - 14 * day] : [])];
-  const start = new Date(Math.min(...times) - day).toISOString(), end = new Date(Math.max(...times, now.getTime()) + day).toISOString();
+  // Um cartão atrasado amplia a busca, mas não o alcance da comparação só pela legenda (Aprovado e Falhou).
+  const captionFrom = Math.min(...times) - day;
+  const start = new Date(Math.min(captionFrom, ...loose.map(p => p.scheduledAt!.getTime() - day))).toISOString(), end = new Date(Math.max(...times, now.getTime()) + day).toISOString();
   const list = await postiz<{ posts?: RemotePost[] } | RemotePost[]>(`/posts?startDate=${encodeURIComponent(start)}&endDate=${encodeURIComponent(end)}`);
   const remoteList = Array.isArray(list) ? list : list?.posts ?? [];
   const remote = new Map(remoteList.map(r => [r.id, r]));
+  const missing = (p: Pick<SocialPost, "checks">) => !remote.has(postizOf(p)?.postId ?? "");
+  // A janela sempre cobre a data do vínculo: post que não veio na lista foi apagado (ou remarcado para mais adiante).
+  const overdue = [...loose, ...scheduled.filter(p => p.scheduledAt && p.scheduledAt < now && missing(p))];
   let published = 0, failed = 0, linked = 0;
   for (const p of scheduled) {
     const r = remote.get(postizOf(p)!.postId);
@@ -298,29 +312,34 @@ export async function syncScheduledPosts(now = new Date()) {
         .where(and(eq(socialPosts.id, p.id), eq(socialPosts.stage, "agendado")));
     }
   }
-  if (unlinked.length) {
+  if (unlinked.length || overdue.length) {
     const taken = new Set<string>();
-    const all = await db.select({ checks: socialPosts.checks }).from(socialPosts);
+    const all = await db.select({ id: socialPosts.id, brand: socialPosts.brand, network: socialPosts.network, publishedUrl: socialPosts.publishedUrl, caption: socialPosts.caption, scheduledAt: socialPosts.scheduledAt, checks: socialPosts.checks }).from(socialPosts);
     for (const r of all) { const s = postizOf(r); if (s) { taken.add(s.postId); for (const c of Object.values(s.canais ?? {})) taken.add(c.postId); } }
     const who = new Map((await postizChannels()).map(c => [c.id, channelIdentity(c)]));
-    for (const p of unlinked) {
-      const match = remoteList
-        .filter(r => r.state === "PUBLISHED" && !r.deletedAt && !taken.has(r.id) && sameCaption(r.content, p.caption))
-        .filter(r => { const id = who.get(r.integration?.id ?? r.integrationId ?? ""); return id?.brand === p.brand && id.network === p.network; })
-        .sort((a, b) => Date.parse(b.publishDate ?? "") - Date.parse(a.publishDate ?? ""))[0];
-      if (!match) continue;
+    const sameChannel = (r: RemotePost, p: { brand: string; network: string }) => { const id = who.get(r.integration?.id ?? r.integrationId ?? ""); return id?.brand === p.brand && id.network === p.network; };
+    const free = remoteList.filter(r => r.state === "PUBLISHED" && !r.deletedAt && !taken.has(r.id));
+    const link = async (p: SocialPost, match: RemotePost, by: "link" | "legenda") => {
       taken.add(match.id);
       linked++;
       const state: PostizState = { postId: match.id, integrationId: match.integration?.id ?? match.integrationId ?? "", scheduledFor: match.publishDate ?? now.toISOString(), at: now.toISOString() };
       await db.update(socialPosts).set({
         stage: "publicado", publishedUrl: match.releaseURL ?? p.publishedUrl, scheduledAt: match.publishDate ? new Date(match.publishDate) : p.scheduledAt,
         checks: { ...p.checks, postiz: state, mediaId: match.releaseId ?? p.checks?.mediaId ?? null, vinculadoPeloFechamento: true, agendamento: null },
-        notes: `${p.notes ?? ""}\n\n[Fechamento ${now.toISOString().slice(0, 16)}] saiu direto pelo Postiz; vinculado pela legenda.`.trim(), updatedAt: new Date(),
+        notes: `${p.notes ?? ""}\n\n[Fechamento ${now.toISOString().slice(0, 16)}] saiu direto pelo Postiz; vinculado ${by === "link" ? "pelo link" : "pela legenda"}.`.trim(), updatedAt: new Date(),
       }).where(and(eq(socialPosts.id, p.id), eq(socialPosts.stage, p.stage)));
+    };
+    const matches = matchOverdue(overdue, all.filter(missing), free, sameChannel);
+    for (const p of overdue) { const m = matches.get(p.id); if (m) await link(p, m.post, m.by); }
+    for (const p of unlinked) {
+      const match = free
+        .filter(r => !taken.has(r.id) && sameCaption(r.content, p.caption) && sameChannel(r, p) && !(Date.parse(r.publishDate ?? "") < captionFrom))
+        .sort((a, b) => Date.parse(b.publishDate ?? "") - Date.parse(a.publishDate ?? ""))[0];
+      if (match) await link(p, match, "legenda");
     }
   }
   if (published || failed || linked) invalidateDeliveries();
-  return { checked: scheduled.length + unlinked.length, published, failed, linked };
+  return { checked: scheduled.length + unlinked.length + loose.length, published, failed, linked };
 }
 
 /**
@@ -330,7 +349,7 @@ export async function syncScheduledPosts(now = new Date()) {
 export async function retryPendingSchedules() {
   const db = await getDb();
   const rows = await db.select().from(socialPosts).where(inArray(socialPosts.stage, ["aprovado", "agendado"]));
-  const due = rows.filter(p => p.stage === "aprovado" ? p.checks?.agendamento?.pendente : Object.values(postizOf(p)?.erros ?? {}).some(m => m.startsWith(LIMITE))).slice(0, 3);
+  const due = rows.filter(p => alreadyPublishedError(p) ? false : p.stage === "aprovado" ? p.checks?.agendamento?.pendente : Object.values(postizOf(p)?.erros ?? {}).some(m => m.startsWith(LIMITE))).slice(0, 3);
   const out: { id: string; ok: boolean; erro?: string }[] = [];
   for (const p of due) {
     try {

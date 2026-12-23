@@ -37,7 +37,7 @@ export type SocialChecks = {
   arquivo?: { at: string; removidas: number; arquivos: string[] };
   /** Aprovação que não chegou ao Postiz por limite de pedidos: o fechamento tenta de novo. */
   agendamento?: { pendente: boolean; motivo: string; at: string; modo?: "auto" | "agora" | "data" } | null;
-  /** Post que saiu direto pelo Postiz e foi achado pelo fechamento (mesma legenda no canal da marca). */
+  /** Post que saiu direto pelo Postiz (ou foi refeito por lá) e foi achado pelo fechamento (mesmo link ou mesma legenda no canal da marca). */
   vinculadoPeloFechamento?: boolean;
   brandReviewed?: boolean; ctaDeliverable?: boolean; libraryNeeded?: boolean; n8nDone?: boolean; pageDone?: boolean; libraryDone?: boolean;
 };
@@ -129,6 +129,15 @@ export function stageError(post: QualityInput, to: SocialStage): string | null {
   }
   if ((to === "agendado" || to === "publicado") && !post.scheduledAt) return "Defina data e hora antes de agendar.";
   return null;
+}
+
+/**
+ * Aviso de post que já saiu e não pode ser criado de novo no Postiz, ou null. São dois casos: tem link publicado sem
+ * vínculo com o Postiz, ou foi vinculado pelo fechamento (saiu direto por lá, e a Órbita não sabe em quais outras redes).
+ */
+export function alreadyPublishedError(post: { publishedUrl?: string | null; checks?: SocialChecks | null }): string | null {
+  const direto = post.checks?.vinculadoPeloFechamento || (post.publishedUrl && !post.checks?.postiz);
+  return direto ? `Este post já foi publicado${post.publishedUrl ? ` (${post.publishedUrl})` : ""}. Nada foi enviado de novo ao Postiz.` : null;
 }
 
 const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });

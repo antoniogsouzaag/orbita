@@ -67,6 +67,51 @@ export function sameCaption(remote: string | null | undefined, caption: string |
   return n >= 30 && a.slice(0, n) === b.slice(0, n);
 }
 
+/**
+ * Link público comparável: sem protocolo, www, parâmetros, âncora e barra final. No YouTube o `v` fica, porque é ele que
+ * diz qual é o vídeo. No Instagram, `/p/`, `/reel/` e `/perfil/p/` com o mesmo código são o mesmo post. Link sem caminho
+ * (só o domínio) não identifica post nenhum e devolve null.
+ */
+export function linkKey(url: string | null | undefined): string | null {
+  try {
+    const u = new URL((url ?? "").trim());
+    const host = u.hostname.replace(/^www\./, ""), path = u.pathname.replace(/\/+$/, ""), v = u.searchParams.get("v");
+    if (!path) return null;
+    const code = host === "instagram.com" && path.match(/^(?:\/[^/]+)?\/(?:p|reels?|tv)\/([^/]+)$/)?.[1];
+    if (code) return `${host}/p/${code}`;
+    return `${host}${path}${v && /(^|\.)youtube\.com$/.test(host) ? `?v=${v}` : ""}`;
+  } catch { return null; }
+}
+
+type Card = { id: string; brand: string; network: string; publishedUrl: string | null; caption: string | null; scheduledAt: Date | null };
+/** Sem link no cartão, a legenda só vale para post publicado a até um dia da data marcada. */
+const CAPTION_MAX_GAP_MS = 86_400_000;
+
+/**
+ * Cartão "agendado" cuja data já passou e sem vínculo que valha: qual post publicado é o dele. `published` são os posts do
+ * Postiz já publicados e ainda sem dono; `unlinked`, todos os cartões sem vínculo que valha (inclusive os de `overdue`),
+ * que podem disputar o mesmo post; `sameChannel` diz se o post saiu na marca e na rede do cartão.
+ * Com link no cartão, só vale o link igual (não cai para a legenda). Sem link, a legenda só vale com um único candidato,
+ * perto da data marcada. Post que serve a mais de um cartão, ou cartão com mais de um candidato, é dúvida: fica como está.
+ */
+export function matchOverdue<T extends RemoteListedPost>(overdue: Card[], unlinked: Card[], published: T[], sameChannel: (post: T, card: Card) => boolean) {
+  const found = new Map<string, { post: T; by: "link" | "legenda" }>();
+  const byLink = (r: T, c: Card) => linkKey(c.publishedUrl) !== null && linkKey(c.publishedUrl) === linkKey(r.releaseURL) && sameChannel(r, c);
+  const byCaption = (r: T, c: Card) => sameCaption(r.content, c.caption) && sameChannel(r, c);
+  for (const c of overdue) {
+    const by = c.publishedUrl ? "link" as const : "legenda" as const;
+    const matches = by === "link" ? byLink : byCaption;
+    // Legenda igual em post que já é o link de outro cartão não conta: aquele post tem dono.
+    const options = published.filter(r => matches(r, c) && (by === "link" || !unlinked.some(o => byLink(r, o))));
+    if (options.length !== 1) continue;
+    const [post] = options;
+    if (unlinked.some(o => o.id !== c.id && (by === "link" ? byLink(post, o) : !o.publishedUrl && byCaption(post, o)))) continue;
+    if (by === "legenda" && !(c.scheduledAt && Math.abs(Date.parse(post.publishDate ?? "") - c.scheduledAt.getTime()) <= CAPTION_MAX_GAP_MS)) continue;
+    found.set(c.id, { post, by });
+  }
+  return found;
+}
+
 /** Canal ativo da marca na rede pedida. Nunca devolve canal de outra marca. */
 export function pickChannel(channels: PostizChannel[], brand: SocialBrand, network: SocialNetwork, extraGroups: string[] = []): PostizChannel | null {
   const rule = BRAND_GROUPS[brand];
