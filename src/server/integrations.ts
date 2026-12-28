@@ -11,8 +11,8 @@ import { vaultConfig, vaultHealth } from "./vault";
 import { socialChannels } from "./social";
 import { BUSINESS_UNITS } from "@/lib/business-models";
 import { productMetrics, productMetricsConfigured } from "./product-metrics";
+import { hermesReadiness } from "./hermes-work";
 import { hermesConfiguration } from "./hermes";
-import { openclawConfiguration } from "./openclaw";
 import { cronRuns } from "./cron-runs";
 import { INTERNAL_CRONS, internalCronEnabled, lateCrons } from "@/lib/internal-cron";
 import { ORBITA_REPO, buildCommit, sameCommit } from "@/lib/build-info";
@@ -48,8 +48,7 @@ export function integrationConfiguration(): IntegrationHealthRow[] {
     row("cron", "Rotinas diárias · agendador interno", validToken("CRON_SECRET"), "Bom dia das 7h, memória da ORBE, limpeza de mídias e fechamento das redes. Precisa de CRON_SECRET; o bom dia também precisa do Telegram.", ["CRON_SECRET", "ORBITA_INTERNAL_CRON"], "/agenda"),
     row("calendar", "Agenda · Assinaturas e feed", validToken("CALENDAR_FEED_TOKEN"), "Calendários externos são adicionados na Agenda. O feed da Órbita pode ser assinado no iPhone ou Google.", ["CALENDAR_FEED_TOKEN"], "/agenda"),
     row("context", "Agentes · Contexto e MCP", validToken("CONTEXT_TOKEN"), "GET /api/context usa CONTEXT_TOKEN. O MCP usa acessos individuais criados em Integrações → Acessos MCP, independentemente deste token.", ["CONTEXT_TOKEN"], "/integracoes/mcp"),
-    row("openclaw", "OpenClaw · Pedidos ao Tom", Object.values(openclawConfiguration()).every(Boolean), "Saída para a rota /hooks/orbita do gateway do VPS-02. O diagnóstico não envia pedido; a solicitação em Agentes confirma a comunicação.", ["OPENCLAW_DISPATCH_ENABLED", "OPENCLAW_HOOK_URL", "OPENCLAW_HOOK_TOKEN"], "/agentes"),
-    row("hermes", "Hermes Oracle · Pedidos", [hermesConfiguration().enabled, hermesConfiguration().endpointConfigured, hermesConfiguration().secretConfigured].every(Boolean), "Receptor dedicado configurado. Este diagnóstico não envia comandos; acompanhe recebimento e execução em Agentes.", ["HERMES_DISPATCH_ENABLED", "HERMES_WEBHOOK_URL", "HERMES_WEBHOOK_SECRET"], "/agentes"),
+    row("hermes", "Hermes Oracle · Pedidos", [hermesConfiguration().enabled, hermesConfiguration().endpointConfigured, hermesConfiguration().secretConfigured].every(Boolean), "Receptor dedicado. Consulta de prontidão assinada sem executar trabalho.", ["HERMES_DISPATCH_ENABLED", "HERMES_WEBHOOK_URL", "HERMES_WEBHOOK_SECRET"], "/agentes"),
     row("ai", "IA · Assistente", has("OPENAI_API_KEY") || has("ANTHROPIC_API_KEY"), "Assistente com ações em tarefas, agenda, finanças e CRM, além de consulta ao vault. Este botão verifica a configuração; converse na IA para usar o assistente.", ["OPENAI_API_KEY", "OPENAI_MODEL", "ANTHROPIC_API_KEY"], "/ia"),
     row("jev", "Jev · Decisões opcionais", has("OPENROUTER_API_KEY"), "Via OpenRouter. Seleciona uma próxima ação entre tarefas existentes, somente quando você pedir. Usa confiança mínima e preserva a ordem por regras quando houver dúvida. Não substitui o chat nem executa ações.", ["OPENROUTER_API_KEY", "OPENROUTER_JEV_MODEL"], HOME_PATHS.pessoal),
     row("postiz", "Postiz · Redes sociais", has("POSTIZ_API_URL") && has("POSTIZ_API_KEY"), "Canais e séries de métricas na página Redes sociais. A cobertura depende da versão instalada e das permissões de cada rede.", ["POSTIZ_API_URL", "POSTIZ_API_KEY"], "/redes"),
@@ -165,6 +164,11 @@ export async function checkIntegrationHealth(): Promise<IntegrationHealthRow[]> 
           const failed = calendars.filter((calendar) => calendar.lastError);
           const waiting = calendars.filter((calendar) => !calendar.lastSyncedAt);
           return result(failed.length || waiting.length ? "warning" : calendars.length ? "verified" : row.state, `${calendars.length} fontes externas ativas · ${failed.length} com erro · ${waiting.length} sem sincronização. Feed de saída ${validToken("CALENDAR_FEED_TOKEN") ? "configurado" : "sem token"}.`);
+        }
+        case "hermes": {
+          const info = await hermesReadiness();
+          const state = info.receiver === "ready" ? info.gateEnabled ? "verified" : "warning" : "error";
+          return result(state, `Receptor: ${info.receiver}. Encaminhamento: ${info.gateEnabled ? "ativo" : "desativado"}. Nenhum trabalho executado.`);
         }
         case "postiz": {
           const channels = await socialChannels();

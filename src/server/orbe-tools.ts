@@ -6,7 +6,7 @@ import { agentActivity, ORBE_MEMORY_SCOPES, tasks } from "@/db/schema";
 import { OWNER_NAME, assigneeLabel, elapsed } from "@/lib/task-assignee";
 import { taskHref } from "@/lib/task-scope";
 import { listDispatches, isSilent, TARGET_LABEL } from "./dispatch";
-import { dispatchOpenclaw, openclawConfiguration } from "./openclaw";
+import { isLegacyTom } from "@/lib/team";
 import { addMemory, removeMemory, replaceMemory } from "./orbe-memory";
 import { searchConversations } from "./orbe-conversations";
 import { assigneeOptions, companyQueue } from "./task-claim";
@@ -65,7 +65,7 @@ const slug = (s: string) => fold(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g
 
 /** Nome oficial do agente a partir do que Antonio disse ("tom", "hermes oracle"). */
 export async function resolveAgent(name: string): Promise<{ name: string } | { options: string[] }> {
-  const options = (await assigneeOptions()).filter((n) => n !== OWNER_NAME);
+  const options = (await assigneeOptions()).filter((n) => n !== OWNER_NAME && !isLegacyTom(n));
   const wanted = fold(name);
   const exact = options.find((o) => fold(o) === wanted);
   if (exact) return { name: exact };
@@ -76,7 +76,7 @@ export async function resolveAgent(name: string): Promise<{ name: string } | { o
 const PRIORIDADE = { baixa: 1, media: 2, alta: 3 } as const;
 
 export const pedirAgenteSchema = z.object({
-  agente: z.string().trim().min(2).max(80).describe("Nome do agente (ex.: Tom, Hermes Oracle, Linus)"),
+  agente: z.string().trim().min(2).max(80).describe("Nome do agente (ex.: Hermes Oracle, Hermes EasyPanel)"),
   tarefa_id: z.uuid().optional().describe("Tarefa Empresa existente para encaminhar ao Hermes Oracle; reutilize o ID quando já houver tarefa"),
   pedido: z.string().trim().min(5).max(200).describe("Título curto e acionável: verbo + objeto + produto"),
   detalhe: z.string().trim().max(3000).nullish().describe("Contexto, critério de pronto e limites combinados com Antonio"),
@@ -87,6 +87,7 @@ export const pedirAgenteSchema = z.object({
 export const pedirAgente = {
   schema: pedirAgenteSchema,
   async run(v: z.infer<typeof pedirAgenteSchema>): Promise<ActionResult> {
+    if (isLegacyTom(v.agente)) throw new ToolRefusal("Tom/OpenClaw foi aposentado. Escolha um agente ativo.");
     const agent = await resolveAgent(v.agente);
     if (!("name" in agent)) throw new ToolRefusal(`Agente “${v.agente}” não encontrado. Agentes com acesso à Órbita: ${agent.options.join(", ") || "nenhum"}. Confirme o nome com Antonio.`);
     if (agent.name === "Hermes Oracle") {
@@ -104,12 +105,7 @@ export const pedirAgente = {
     if (v.tarefa_id) throw new ToolRefusal("O encaminhamento de tarefa existente por esta ferramenta está disponível para Hermes Oracle.");
     const notes = `Pedido de ${OWNER_NAME} pela ORBE em ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC.${v.detalhe ? `\n\n${v.detalhe}` : ""}\n\nRegistre andamento e conclusão com atualizar_minha_tarefa, com evidência.`;
     const id = await insertTask({ title: v.pedido, notes, scope: "empresa", assignee: agent.name, priority: v.prioridade ? PRIORIDADE[v.prioridade] : 2, dueDate: v.prazo ?? null, tags: [`agente:${slug(agent.name)}`, "pedido:orbe"] });
-    let extra = " O agente vê o pedido em minhas_tarefas/fila_empresa no próximo ciclo dele.";
-    // Tom tem canal direto (gateway OpenClaw): avisa já, apontando para a tarefa.
-    if (slug(agent.name).startsWith("tom") && openclawConfiguration().enabled) {
-      const sent = await dispatchOpenclaw({ action: "request.tom", params: { texto: `Antonio atribuiu a você a tarefa ${id} na Órbita: ${v.pedido}. Leia o detalhe em minhas_tarefas e registre o resultado.` } }).catch(() => null);
-      extra = sent?.status === "accepted" ? " Tom também foi avisado pelo canal direto (pedido admitido pelo gateway)." : ` Aviso direto ao Tom não confirmado (${sent?.status ?? "falha"}); a tarefa continua na fila dele.`;
-    }
+    const extra = " O agente vê o pedido em minhas_tarefas/fila_empresa no próximo ciclo dele.";
     return { text: `Pedido criado na fila da Empresa para ${agent.name} (tarefa ${id}).${extra}`, action: { label: `Pedido → ${agent.name}: ${v.pedido}`, href: taskHref("empresa") } };
   },
 };

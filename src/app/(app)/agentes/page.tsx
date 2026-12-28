@@ -1,5 +1,4 @@
 import { DirectorsPanel } from "@/components/agents/directors-panel";
-import { openclawConfiguration } from "@/server/openclaw";
 import { listDispatches, toView } from "@/server/dispatch";
 import { hermesWorkEnabled } from "@/server/hermes-work";
 import { hermesConfiguration, hermesHistory } from "@/server/hermes";
@@ -30,7 +29,8 @@ type Loaded = {
   summary: Awaited<ReturnType<typeof agentActivitySummary>>;
 };
 
-export default async function Page() {
+export default async function Page({searchParams}: {searchParams: Promise<{historico?:string}>}) {
+  const legacyHistory = (await searchParams).historico === "tom";
   const [tokens, activity, inbox, summary, history, openclaw] = await Promise.all([listAgentTokens(), recentActivity(40), agentTasks(), agentActivitySummary(), hermesHistory(), listDispatches({ target: "openclaw" })]);
 
   const groupedActivity = new Map<string, typeof activity>();
@@ -44,7 +44,7 @@ export default async function Page() {
       <PageHeader icon={<Bot />} title="Central dos agentes" description="Time, atividade e decisões em um só lugar. O contexto vem do Knowledge; a execução fica com cada agente." actions={<AgentAccessLink />} />
 
       <Suspense fallback={<TeamLoading />}>
-        <Team loaded={{ tokens, activity, summary }} tomInitial={openclaw.map((row) => toView(row))} oracleInitial={history} />
+        <Team loaded={{ tokens, activity, summary }} tomInitial={openclaw.map((row) => toView(row))} oracleInitial={history} legacyHistory={legacyHistory} />
       </Suspense>
       <AgentOperations tokens={tokens} inbox={inbox} summary={summary} />
       <Suspense fallback={<Card className="p-5 text-xs text-muted">Consultando resumos…</Card>}><Reports /></Suspense>
@@ -76,9 +76,9 @@ export default async function Page() {
 }
 
 /** Um card por agente: ficha do vault, acessos MCP, foto e integração dos diretores. */
-async function Team({ loaded, tomInitial, oracleInitial }: { loaded: Loaded; tomInitial: ReturnType<typeof toView>[]; oracleInitial: Awaited<ReturnType<typeof hermesHistory>> }) {
+async function Team({ loaded, tomInitial, oracleInitial, legacyHistory }: { loaded: Loaded; tomInitial: ReturnType<typeof toView>[]; oracleInitial: Awaited<ReturnType<typeof hermesHistory>>; legacyHistory:boolean }) {
   const members = await buildTeam(loaded);
-  return <DirectorsPanel members={members} tomConfig={openclawConfiguration()} oracleConfig={{...hermesConfiguration(),taskDispatchEnabled:await hermesWorkEnabled()}} tomInitial={tomInitial} oracleInitial={oracleInitial} />;
+  return <DirectorsPanel members={members} oracleConfig={{...hermesConfiguration(),taskDispatchEnabled:await hermesWorkEnabled()}} tomInitial={tomInitial} oracleInitial={oracleInitial} legacyHistory={legacyHistory} />;
 }
 
 function TeamLoading() {
@@ -93,6 +93,6 @@ async function Reports() {
   const reports = await agentReports();
   return <Card className="p-5"><h2 className="text-sm font-semibold">Resumos dos agentes · últimas 24h</h2>
     <p className="my-2 text-xs text-muted">Cada agente envia pelo MCP em registrar_evento com tipo resumo. O último relato de cada origem entra no bom dia. Triagem detalhada e dados de clientes continuam no CRM.</p>
-    {!reports.length ? <p className="text-xs text-faint">Nenhum resumo recebido nesta janela. O recebimento pelo Léo ainda precisa ser conectado.</p> : <ul className="divide-y divide-border">{reports.map((report) => <li key={report.id} className="py-3 text-xs"><p className="font-medium">{report.subject}</p><p className="mt-1 whitespace-pre-wrap text-muted">{String(report.detail.message ?? "")}</p><p className="mt-2 text-faint">{report.source.startsWith("agente:") ? <Link href={`/agentes/${report.source.slice(7)}`} className="text-accent hover:underline">{String(report.detail.agent ?? report.source.slice(7))}</Link> : report.source} · {report.createdAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p></li>)}</ul>}
+    {!reports.length ? <p className="text-xs text-faint">Nenhum resumo recebido nesta janela.</p> : <ul className="divide-y divide-border">{reports.map((report) => <li key={report.id} className="py-3 text-xs"><p className="font-medium">{report.subject}</p><p className="mt-1 whitespace-pre-wrap text-muted">{String(report.detail.message ?? "")}</p><p className="mt-2 text-faint">{report.source.startsWith("agente:") ? <Link href={`/agentes/${report.source.slice(7)}`} className="text-accent hover:underline">{String(report.detail.agent ?? report.source.slice(7))}</Link> : report.source} · {report.createdAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p></li>)}</ul>}
   </Card>;
 }

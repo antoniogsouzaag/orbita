@@ -16,11 +16,12 @@ import { n8nOverview, n8nInstanceSummary } from "./ops";
 import { availabilitySnapshot } from "@/lib/ops-freshness";
 import { opsEventSummary } from "@/lib/ops-events";
 import { assistantTools, runAssistantTool } from "./assistant";
-import { TARGET_LABEL, isSilent, listDispatches, reportDispatchResult, resultInput } from "./dispatch";
+import { isSilent, listDispatches, resultInput } from "./dispatch";
+import { isLegacyTom } from "@/lib/team";
 import { DISPATCH_TARGETS } from "@/db/schema";
 import { AGENT_MANUAL_URI, AGENT_MANUAL_VERSION, CORE_EQUIVALENTS } from "@/lib/agent-handbook";
 import { searchKnowledge } from "./tool-search";
-import { dispatchWork, workInput, configureHermesWork } from "./hermes-work";
+import { dispatchWork, workInput, configureHermesWork, hermesReadiness, HermesWorkRefusal } from "./hermes-work";
 import { taskParams } from "./hermes";
 import { assigneeLabel, isStale } from "@/lib/task-assignee";
 import { claimMessage, claimTask, companyQueue, releaseTask, splitInput, splitTask } from "./task-claim";
@@ -284,9 +285,17 @@ export function buildMcpServer(agent: AgentIdentity) {
       inputSchema:z.object({enabled:z.boolean()}).strict(),
       outputSchema:z.object({enabled:z.boolean()}).strict(),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    }, async ({enabled}) => run("configurar_encaminhamento_hermes", "configurou encaminhamento Hermes", async()=>structured(await configureHermesWork({kind:"mcp",...agent},enabled))));
+    }, async ({enabled}) => run("configurar_encaminhamento_hermes", "configurou encaminhamento Hermes", async()=> {
+      try { return structured(await configureHermesWork({kind:"mcp",...agent},enabled)); }
+      catch (error) { if (error instanceof HermesWorkRefusal) return structured({erro:error.code,mensagem:error.message},true); throw error; }
+    }));
   }
   if (can("tarefas")) {
+    server.registerTool("estado_encaminhamento_hermes", {
+      title: "Prontidão do Hermes Oracle",
+      description: "Diagnóstico autenticado de leitura: gate e prontidão do receptor. Não cria tarefa nem executa trabalho; não altera escopos.",
+      inputSchema: {}, annotations: READ_EXTERNAL,
+    }, async () => run("estado_encaminhamento_hermes", "consultou prontidão Hermes", async () => structured(await hermesReadiness())));
     server.registerTool("consultar_despacho_hermes", {
       title: "Consultar despacho do Hermes Oracle",
       description:"Readback do despacho persistido, exclusivo do executor Hermes Oracle autenticado com admin e tarefa Empresa atribuída. Notas nunca autorizam.",
@@ -311,7 +320,11 @@ export function buildMcpServer(agent: AgentIdentity) {
       inputSchema: workInput,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     }, async input => run("encaminhar_trabalho_hermes", "encaminhou trabalho ao Hermes Oracle", async () => {
-      return structured(await dispatchWork({ kind: "mcp", ...agent }, input));
+      try { return structured(await dispatchWork({ kind: "mcp", ...agent }, input)); }
+      catch (error) {
+        if (error instanceof HermesWorkRefusal) return structured({ erro:error.code, mensagem:error.message }, true);
+        throw error;
+      }
     }));
     server.registerTool(
       "criar_tarefa_para_antonio",
@@ -364,7 +377,7 @@ export function buildMcpServer(agent: AgentIdentity) {
         const marker = `<!-- orbita-progress:${registro_id} -->`;
         const block = `\n\n---\n${agent.name} · ${new Date().toISOString()} · ${estado}\n${resumo}\n${marker}`;
         // Atribuída ao agente pela tag do pedido ou assumida por ele; nunca a tarefa que outro responsável assumiu.
-        const own = and(eq(tasks.id, id), eq(tasks.scope, "empresa"), sql`((${`agente:${slug(agent.name)}`} = any(${tasks.tags}) and (${tasks.assignee} is null or ${tasks.assignee} = ${agent.name})) or ${tasks.assignee} = ${agent.name})`);
+        const own = and(eq(tasks.id, id), eq(tasks.scope, "empresa"), isLegacyTom(agent.name) ? eq(tasks.assignee,agent.name) : sql`((${`agente:${slug(agent.name)}`} = any(${tasks.tags}) and (${tasks.assignee} is null or ${tasks.assignee} = ${agent.name})) or ${tasks.assignee} = ${agent.name})`);
         const [updated] = await db.update(tasks).set({ status: estado, completedAt: estado === "done" ? new Date() : null, assignee: agent.name, claimedAt: sql`case when ${tasks.assignee} = ${agent.name} then coalesce(${tasks.claimedAt}, now()) else now() end`, notes: sql`coalesce(${tasks.notes}, '') || ${block}` })
           .where(and(own, sql`position(${marker} in coalesce(${tasks.notes}, '')) = 0`, sql`length(coalesce(${tasks.notes}, '')) + length(${block}) <= 64000`)).returning({ id: tasks.id });
         if (updated) {
@@ -440,22 +453,18 @@ export function buildMcpServer(agent: AgentIdentity) {
     );
     server.registerTool(
       "pedidos_recebidos",
-      { title: "Pedidos da Órbita em aberto", description: "Lista pedidos que a Órbita enviou a um diretor e que ainda esperam execução ou resultado. Use se o webhook não chegou ou para retomar um pedido.", inputSchema: { destino: z.enum(DISPATCH_TARGETS).optional() }, annotations: READ },
-      async ({ destino }) =>
-        run("pedidos_recebidos", "consultou pedidos em aberto", async () => {
-          const rows = await listDispatches({ target: destino, open: true, limit: 20 });
-          if (!rows.length) return text("Nenhum pedido em aberto.");
-          return text(rows.map((d) => `- ${d.id} · ${TARGET_LABEL[d.target]} · ${d.action} · ${d.status}${isSilent(d) ? " (sem retorno)" : ""} · ${d.createdAt.toISOString()}\n  parâmetros: ${JSON.stringify(d.params).slice(0, 600)}`).join("\n"));
-        }),
+      { title: "Pedidos da Órbita em aberto", description: "Canal Tom/OpenClaw aposentado. Executor Hermes Oracle admin pode consultar IDs Hermes pendentes; detalhes pelo protocolo dedicado.", inputSchema: { destino: z.enum(DISPATCH_TARGETS).optional() }, annotations: READ },
+      async ({destino}) => run("pedidos_recebidos", "consultou pedidos pendentes", async () => {
+        if (destino === "openclaw" || agent.name !== "Hermes Oracle" || !agent.scopes.includes("admin")) return text("Canal legado aposentado. Hermes consulta seu despacho autenticado via consultar_despacho_hermes.");
+        const rows = await listDispatches({target:"hermes",open:true,limit:20});
+        if (!rows.length) return text("Nenhum pedido Hermes em aberto.");
+        return text(rows.map(d=>`${d.id} · ${d.action} · ${d.status}${isSilent(d)?" (sem retorno)":""}`).join("\n"));
+      }),
     );
     server.registerTool(
       "registrar_resultado",
-      { title: "Registrar resultado de pedido", description: "Informa à Órbita a execução de um pedido recebido: em_execucao ao começar; concluido ou falhou ao terminar, com resumo objetivo e evidência (comando, arquivo, PR ou link). Sem segredos ou dados pessoais de clientes.", inputSchema: resultInput.shape, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
-      async (args) =>
-        run("registrar_resultado", `informou ${args.estado} do pedido ${args.pedido_id}`, async () => {
-          const result = await reportDispatchResult(agent.name, args);
-          return text(result.message, !result.ok);
-        }),
+      { title: "Registrar resultado de pedido", description: "Compatibilidade legada de resultados OpenClaw, agora somente leitura. Hermes registra a tarefa e fornece recibo pelo receptor dedicado.", inputSchema: resultInput.shape, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+      async () => run("registrar_resultado", "recusou retorno do canal legado", async () => text("Canal Tom/OpenClaw aposentado; histórico preservado, sem novas alterações. Hermes usa o contrato dedicado de resultado.", true)),
     );
   }
 

@@ -1,5 +1,7 @@
 # Integração dos gestores
 
+> Tom/OpenClaw aposentado desde 28/12/2026. Não configurar novos acessos ou adaptadores OpenClaw. O histórico permanece consultável; a revogação de credenciais existentes é uma ação separada. Tom CRM continua um produto independente.
+
 ## Cobertura do inventário n8n
 
 As consultas da Órbita aos workflows seguem até dez páginas por instância. Quando a API ainda fornece cursor ou repete um cursor, o inventário é parcial: painel, diagnóstico e contexto para agentes identificam a limitação e não concluem que uma automação documentada está ausente. A consulta de falhas retorna até 25 execuções por instância; a ferramenta MCP mostra no máximo dez detalhes. Uma lista vazia é apenas o resultado da consulta atual. Erros de transporte são sanitizados antes de chegar ao painel ou aos agentes.
@@ -18,24 +20,20 @@ Verificação registrada: [ativação do Hermes Oracle em 23/10/2026](hermes-ora
 
 | Sentido | Mecanismo | O que significa |
 | --- | --- | --- |
-| Hermes/OpenClaw → Órbita | Cliente MCP do agente → `https://orb.aglabs.api.br/api/mcp` | O agente consulta contexto/status e usa as ações permitidas pelo token. |
+| Hermes → Órbita | Cliente MCP do agente → `https://orb.aglabs.api.br/api/mcp` | O agente consulta contexto/status e usa as ações permitidas pelo token. |
 | Órbita → gestor | Adaptador de saída da central → entrada autenticada no runtime | Dispara uma execução controlada; não é habilitado pela conexão MCP anterior. |
 
 Um servidor MCP na Órbita não é um canal de despacho bidirecional. Também não concede terminal, controle da VPS nem acesso à sessão desktop de Antonio.
 
 | Gestor | Entrada MCP | Saída da Órbita |
 | --- | --- | --- |
-| Tom · OpenClaw (VPS-02) | `mcp.servers.orbita` no gateway, Bearer em `ORBITA_MCP_TOKEN` (ambiente do gateway), só o agente `main` | Rota mapeada `/hooks/orbita` → [contrato](openclaw-dispatch.md); resultado por `registrar_resultado` |
+| Tom · OpenClaw (legado) | Não configurar | [Histórico](openclaw-dispatch.md) somente leitura |
 | Hermes Oracle (VPS-03) | Cliente MCP do Hermes, ver abaixo | Receptor HMAC dedicado → [contrato](hermes-dispatch.md) |
 | Hermes EasyPanel (VPS-01) | Cliente MCP do Hermes, ver abaixo | Ainda sem saída |
 
-## Conectar o OpenClaw (Tom)
-
-O gateway OpenClaw não aceita SecretRef em cabeçalho MCP; o token vai para o arquivo de ambiente do serviço e o config usa substituição: `headers.Authorization = "Bearer ${ORBITA_MCP_TOKEN}"`, com `codex.agents: ["main"]` para que só o Tom receba o perfil Administrador. A entrada do token é mascarada (`scripts/orbita-token.sh` no workspace do Tom), validada contra `tools/list` antes de salvar. Mudança de variável de ambiente exige restart do gateway; `openclaw mcp doctor orbita --probe` confirma a conexão.
-
 ## Conectar Hermes Oracle ou Hermes EasyPanel
 
-1. O proprietário cria um acesso individual em **Agentes**, com nome inequívoco e perfil explícito. A política canônica concede Administrador a Oracle, EasyPanel e Tom; outros agentes começam em leitura. Administrador inclui dados pessoais e escrita: não é apenas status da infraestrutura.
+1. O proprietário cria um acesso individual em **Agentes**, com nome inequívoco e perfil explícito. A política canônica mantém Oracle e EasyPanel como gestores; o executor Hermes Oracle precisa do perfil Administrador. Agentes que originam pedidos precisam apenas do escopo tarefas; outros começam em leitura. Administrador inclui dados pessoais e escrita: não é apenas status da infraestrutura.
 2. No painel do gestor, conferir o perfil selecionado e abrir **MCP → Add Server**. Na interface Hermes **v0.21.5** conferida, preencher nome `orbita`, URL `https://orb.aglabs.api.br/api/mcp` e selecionar **Auth → Bearer token**. Inserir somente `orb_…` no campo mascarado de token. O formulário acrescenta o prefixo `Bearer`; não preencher um cabeçalho genérico nesse campo.
 
    O Hermes salva o segredo em `MCP_ORBITA_API_KEY` no `.env` do perfil e mantém em `config.yaml` apenas a referência `Authorization: Bearer ${MCP_ORBITA_API_KEY}`. Esse comportamento está no código oficial da tag **`v2026.9.24`**, correspondente à versão v0.21.5. O token da Órbita é um Bearer estático, não OAuth. Como alternativa no CLI:
@@ -50,11 +48,7 @@ O gateway OpenClaw não aceita SecretRef em cabeçalho MCP; o token vai para o a
 5. Confirmar handshake e catálogo; chamar `contexto_operacional` com `ao_vivo: false` e depois uma consulta de status. Verificar na central nome e horário da atividade. Um teste de conexão pode validar somente descoberta: a chamada de ferramenta confirma a leitura funcional.
 6. Validar separadamente a escrita com um evento operacional aprovado. Ler de volta o evento na central antes de afirmar sucesso. Não criar tarefa como teste sem avaliar o aviso Telegram que ela dispara.
 
-Nunca compartilhar o mesmo token entre os três gestores. Revogar o token interrompe novas chamadas; remover a entrada do cliente é uma etapa distinta.
-
-## Órbita chamar OpenClaw
-
-Ver [openclaw-dispatch.md](openclaw-dispatch.md): webhook mapeado com lista fechada de ações, pedido gravado antes do envio, `Idempotency-Key` igual ao id e retorno do Tom por `registrar_resultado`. WebSocket não é usado: a Vercel não mantém conexão e o WebSocket do gateway é protocolo de operador.
+Nunca compartilhar tokens entre gestores. Revogar o token interrompe novas chamadas; remover a entrada do cliente é uma etapa distinta.
 
 ## Órbita chamar Hermes
 

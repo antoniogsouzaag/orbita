@@ -22,7 +22,7 @@ Botão **+** abre os atalhos rápidos, inclusive tarefa por voz. No iPhone, “E
 - **O n8n coleta, a Órbita guarda e mostra.** Os monitores enviam links, domínios e falhas para `/api/ops/ingest`; a Órbita registra histórico, incidentes e a batida de cada monitor.
 - **Visão dos aplicativos na IA:** ORBE Empresa usa `metricas_produto({produto})`; agentes Admin usam `orbita_metricas_produto`. A mesma função do painel mantém fonte, horário e ausência separados de zero. Métricas não concedem acesso administrativo ao app. Contrato e proposta de evolução: [conexões operacionais](docs/conexoes-operacionais.md).
 
-- **Agentes entram por MCP com perfis explícitos.** Tom, Hermes Oracle e Hermes EasyPanel usam Administrador; os demais começam em leitura (Contexto e Status). Cada agente tem seu token revogável. Admin libera as ações da IA, contexto pessoal e escrita versionada no vault; o nome nunca concede permissão.
+- **Agentes entram por MCP com perfis explícitos.** Hermes Oracle e Hermes EasyPanel usam Administrador; os demais começam em leitura (Contexto e Status). Cada agente tem seu token revogável. Admin libera as ações da IA, contexto pessoal e escrita versionada no vault; o nome nunca concede permissão.
 - **Retenção com sinais de falha preservados.** A ingestão tenta a limpeza no máximo uma vez por dia: atividade de agentes (30 dias), falhas de workflow resolvidas (30 dias), demais incidentes resolvidos (90 dias) e avisos informativos elegíveis (30 dias). Monitores silenciosos e ocorrências abertas são preservados; endereços saudáveis antigos e domínios sem data nem erro seguem os critérios de `pruneOld()`. Sem ingestão, essa limpeza não tem execução diária garantida.
 - **Falha de uma fonte não derruba a tela.** Se o GitHub recusar o token do vault, as páginas seguem funcionando e mostram o motivo e como corrigir.
 
@@ -131,7 +131,7 @@ A Órbita conversa com o CRM (`aglabs-core/crm-dash`) pelo servidor MCP dele (`/
 
 - **Empresa → CRM**: resumo do funil, receita e tarefas, com cache de 1 minuto.
 - **Bom dia**: oportunidades, receita do mês, suas tarefas do CRM e tarefas vencidas do time.
-- **IA**: busca contatos, abre a ficha, cria tarefa para Maia, Léo, Antonio ou técnico, conclui com motivo e registra interações. E-mail para um contato vira tarefa para o Léo, que já faz o envio.
+- **IA**: busca contatos, abre a ficha, cria tarefa para Maia, Léo, Antonio ou técnico, conclui com motivo e registra interações. Léo está pausado; o fluxo comercial atual permanece no CRM.
 
 Configuração: `CRM_MCP_URL` (`https://crm.aglabs.api.br/api/mcp`) e `CRM_MCP_TOKEN` no ambiente da Órbita; o mesmo token em `CRM_MCP_TOKENS="orbita:<token>:leitura,tarefas,atividades"` na Vercel do CRM. Para trocar o token, gere outro (`openssl rand -hex 32`) e atualize os dois lados. Enquanto o CRM não aceita o token, o card mostra o motivo.
 
@@ -234,7 +234,7 @@ Stack: Next.js 16 (App Router), React 19, Tailwind v4, Drizzle ORM, Neon, jose, 
 - **Admin MCP**: todas as ações disponíveis na IA aparecem com prefixo `orbita_`, além de `contexto_pessoal`. Escrita de notas exige versão SHA e recusa conflitos. Perfil é atribuído explicitamente ao token; downgrade e revogação valem na próxima chamada. Não dá acesso a segredos, terminal ou ferramentas ainda não implementadas pela central.
 - **Resumos dos agentes**: `registrar_evento` aceita `tipo: resumo`. A central mostra o último relato por origem nas últimas 24 horas e o bom dia inclui até cinco. O Léo ainda precisa ser conectado para enviar essa triagem; nenhum recebimento é simulado.
 
-MCP é a entrada dos agentes na Órbita. A Órbita acionar Hermes/OpenClaw requer adaptadores de saída autenticados; observar contexto em Claude/Codex não cria um canal para iniciar uma sessão desktop. Telegram atual envia avisos e resumo; isso não é uma conversa bidirecional. Discord e dispatch externo dependem de configuração e validação próprias.
+MCP é a entrada dos agentes na Órbita. A Órbita acionar Hermes requer adaptador de saída autenticado; observar contexto em Claude/Codex não cria um canal para iniciar uma sessão desktop. Telegram atual envia avisos e resumo; isso não é uma conversa bidirecional. Discord e dispatch externo dependem de configuração e validação próprias.
 
 
 ### Refinos da experiência pessoal
@@ -252,6 +252,6 @@ A captura rápida e o ditado usam o espaço atual (Pessoal/Empresa). O Início o
 - O + do dock abre um menu radial com overlay. Toque para escolher ou pressione, arraste até uma bolha e solte; fora dos alvos cancela. Tab/setas/Escape e movimento reduzido são suportados. O apóstrofo (`'`) alterna a sidebar sem interceptar digitação em campos ou editores.
 - `/empresa/negocios` é o catálogo; `/empresa/negocios/barberias` é a primeira visão completa. A logo é o asset oficial; os demais produtos continuam acessíveis por suas fichas do vault.
 - **Manual de entrada canônico:** `/documentacao`. A fonte única em `src/lib/agent-handbook.ts` também gera `GET /api/docs/agentes`, o resource MCP `orbita://manual`, a ferramenta `documentacao_canonica` e o prompt `iniciar_operacao`. A rota Markdown exige sessão, token individual ou CONTEXT_TOKEN. O catálogo efetivo de ações e schemas continua em `tools/list`.
-- MCP v2 preserva as ferramentas anteriores. Contexto operacional começa pelo inventário (`ao_vivo: false`); consultas de estado são explícitas. Pedidos de agentes são empresariais e aceitam o vínculo `negocio`. O MCP recebe chamadas; pedidos aos runtimes saem pela ficha de diretores (Tom/OpenClaw e Hermes Oracle), com histórico e retorno. Hermes EasyPanel ainda depende de receptor próprio validado. Conexão MCP não inicia uma sessão desktop.
+- MCP v2 preserva as ferramentas anteriores. Contexto operacional começa pelo inventário (`ao_vivo: false`); consultas de estado são explícitas. Pedidos de agentes são empresariais e aceitam o vínculo `negocio`. O MCP recebe chamadas; pedidos aos runtimes saem pela ficha de diretores (Hermes Oracle; Tom/OpenClaw é legado somente leitura), com histórico e retorno. Hermes EasyPanel ainda depende de receptor próprio validado. Conexão MCP não inicia uma sessão desktop.
 
 Procedimentos específicos dos gestores: [integração dos gestores](docs/integracao-gestores.md). Evidências desta revisão e próximos vínculos: [evolução das órbitas](docs/evolucao-orbitas-2026-10-23.md).

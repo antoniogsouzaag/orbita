@@ -33,7 +33,10 @@ it("reserva tarefa, atribuição e despacho antes da rede; retry incerto preserv
  expect(first).toMatchObject({ status: "unknown", action: "task.dispatch" });
  expect(await dispatchWork(actor, input)).toMatchObject({ id: first.id, taskId: first.taskId, status: "unknown" });
  expect(fetcher).toHaveBeenCalledTimes(1);
- expect(transaction).toHaveBeenCalledTimes(2);
+ vi.stubEnv("HERMES_TASK_DISPATCH_ENABLED","false");
+ expect(await dispatchWork(actor,input)).toMatchObject({id:first.id,status:"unknown"});
+ expect(fetcher).toHaveBeenCalledTimes(1);
+ expect(transaction).toHaveBeenCalledTimes(1);
  transaction.mockRestore();
 });
 it("recusa grants insuficientes, escopo pessoal, tarefas fechadas/de outro dono e campos de controle",async()=>{

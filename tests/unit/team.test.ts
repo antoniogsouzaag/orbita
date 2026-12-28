@@ -30,7 +30,8 @@ describe("time e diretoria", () => {
     const ids = team.map((m) => m.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).not.toContain("oracle");
-    expect(team.slice(0, 3).map((m) => [m.id, m.director])).toEqual([["tom", "tom"], ["hermes-oracle", "oracle"], ["hermes-easypanel", "easypanel"]]);
+    expect(ids).not.toContain("tom");
+    expect(team.slice(0, 2).map((m) => [m.id, m.director])).toEqual([["hermes-oracle", "oracle"], ["hermes-easypanel", "easypanel"]]);
     const oracle = team.find((m) => m.id === "hermes-oracle")!;
     expect(oracle).toMatchObject({ name: "Hermes Oracle", runtime: "Hermes · VPS-03", calls: 3, failures: 1, lastMessage: "registrou evento", scopes: ["admin", "contexto"] });
     expect(oracle.path).toContain("Hermes Oracle");
@@ -40,7 +41,7 @@ describe("time e diretoria", () => {
 
   it("diretor ausente do registro ainda aparece uma vez", () => {
     const team = composeTeam(sources({ registry: [entry("Mark")] }));
-    expect(team.filter((m) => m.director).map((m) => m.id)).toEqual(["tom", "hermes-oracle", "hermes-easypanel"]);
+    expect(team.filter((m) => m.director).map((m) => m.id)).toEqual(["hermes-oracle", "hermes-easypanel"]);
     expect(team.filter((m) => m.id === "hermes-oracle")).toHaveLength(1);
   });
 

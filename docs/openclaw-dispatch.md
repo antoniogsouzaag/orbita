@@ -1,3 +1,5 @@
+> **Histórico — aposentado em 2026-12-28.** O contrato abaixo é referência histórica. A saída, novos despachos e callbacks OpenClaw foram desativados; não configurar credenciais nem reativar. O Tom CRM é outro produto.
+
 # Saída Órbita → OpenClaw (Tom, VPS-02)
 
 Pedidos escolhidos pelo proprietário em **Integrações** chegam ao Tom, diretor do VPS-02, que executa com os agentes do OpenClaw e devolve o resultado à central pelo MCP. Nada é despachado automaticamente.

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { TASK_SCOPES, TASK_STATUS, projects, tasks, type TaskScope } from "@/db/schema";
 import { normalizeAssignee } from "@/lib/task-assignee";
+import { isLegacyTom } from "@/lib/team";
 import { projectScope } from "@/lib/task-scope";
 
 const uuid = z.string().uuid();
@@ -44,6 +45,7 @@ export async function insertTask(data: z.input<typeof taskSchema>) {
     scope = parent.scope;
     projectId = parent.projectId;
   }
+  if (scope === "empresa" && v.assignee && isLegacyTom(v.assignee)) throw new Error("Tom/OpenClaw aposentado. Escolha um agente ativo.");
   await checkedProject(projectId, scope);
   const [row] = await db.insert(tasks).values({ ...v, scope, projectId, claimedAt: v.assignee ? new Date() : null, completedAt: v.status === "done" ? new Date() : null }).returning({ id: tasks.id });
   return row.id;
@@ -70,6 +72,10 @@ export async function patchTask(id: string, patch: Partial<z.input<typeof taskSc
   } else if (v.scope && v.scope !== current.scope && v.projectId === undefined && projectId) {
     const [project] = await db.select({ area: projects.area }).from(projects).where(eq(projects.id, projectId));
     if (!project || projectScope(project.area) !== scope) projectId = null;
+  }
+  const proposedAssignee = v.assignee === undefined ? current.assignee : v.assignee;
+  if (scope === "empresa" && proposedAssignee && isLegacyTom(proposedAssignee) && (current.assignee !== proposedAssignee || current.scope !== scope)) {
+    throw new Error("Tom/OpenClaw aposentado. Escolha um agente ativo.");
   }
   // Um registro legado com vínculo inconsistente continua editável. Só validamos
   // um novo vínculo ou uma mudança explícita de espaço/parentesco.
