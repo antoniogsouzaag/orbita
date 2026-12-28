@@ -23,14 +23,15 @@ export type TeamMember = {
 /** Identificador estável a partir do nome: minúsculas, sem acento, com hífens. */
 export const agentSlug = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-export type DirectorKey = "tom" | "oracle" | "easypanel";
+/** Agente aposentado, não confundir com o produto Tom CRM. */
+export const isLegacyTom = (name: string) => ["tom", "tom-openclaw", "tom-orbita"].includes(agentSlug(name));
+export type DirectorKey = "oracle" | "easypanel";
 
 /**
- * Os três diretores de ambiente. O id é o slug do nome no Registro de Agentes do vault
+ * Os diretores Hermes de ambiente. O id é o slug do nome no Registro de Agentes do vault
  * (o mesmo dos acessos MCP); aliases mantêm links e fotos de ids antigos no mesmo integrante.
  */
 export const DIRECTORS: { id: string; aliases: string[]; director: DirectorKey; name: string; runtime: string; role: string }[] = [
-  { id: "tom", aliases: [], director: "tom", name: "Tom", runtime: "OpenClaw · VPS-02", role: "Diretor do ecossistema de agentes no OpenClaw" },
   { id: "hermes-oracle", aliases: ["oracle"], director: "oracle", name: "Hermes Oracle", runtime: "Hermes · VPS-03", role: "Diretor do VPS-03 (Core/Oracle) no Hermes" },
   { id: "hermes-easypanel", aliases: ["easypanel", "hermes-easy"], director: "easypanel", name: "Hermes EasyPanel", runtime: "Hermes · VPS-01", role: "Diretor do VPS-01 (apps/EasyPanel) no Hermes" },
 ];
@@ -56,7 +57,7 @@ export type TeamSources = {
  * em um integrante por agente. Diretores primeiro, na ordem de DIRECTORS; acessos sem ficha no fim.
  */
 export function composeTeam({ registry, tokens, activity, summary, avatars }: TeamSources): TeamMember[] {
-  const activeTokens = tokens.filter((t) => !t.revoked);
+  const activeTokens = tokens.filter((t) => !t.revoked && !isLegacyTom(t.name));
   const photos = new Map<string, string>();
   for (const [key, url] of avatars) {
     const id = canonicalAgentId(key);
@@ -88,6 +89,7 @@ export function composeTeam({ registry, tokens, activity, summary, avatars }: Te
   };
 
   for (const a of registry) {
+    if (isLegacyTom(a.name) || a.status === "arquivado") continue;
     const id = uniqueId(canonicalAgentId(a.name));
     const d = DIRECTORS.find((x) => x.id === id);
     members.push({ id, name: a.name, role: a.role || d?.role || "", area: a.area, vaultStatus: a.status, emoji: a.emoji, path: a.path, director: d?.director ?? null, runtime: d?.runtime ?? null, ...statsFor(id) });

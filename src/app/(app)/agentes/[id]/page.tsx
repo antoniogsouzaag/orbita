@@ -4,16 +4,13 @@ import { notFound, redirect } from "next/navigation";
 import { AgentAvatarEditor } from "@/components/agents/agent-avatar";
 import { AgentSheet } from "@/components/agents/agent-sheet";
 import { HermesIntegration } from "@/components/agents/hermes-integration";
-import { OpenclawIntegration } from "@/components/agents/openclaw-integration";
 import { Card, CardHeader, EmptyState } from "@/components/ui/card";
 import { Big, ColumnBars, WidgetShell, lastDays } from "@/components/ui/mini-charts";
 import { agoLabel, canonicalAgentId } from "@/lib/team";
 import { cn } from "@/lib/utils";
 import { agentActivityByDay, agentTasks, listAgentTokens, recentActivity } from "@/server/agents";
-import { listDispatches, toView } from "@/server/dispatch";
 import { hermesWorkEnabled } from "@/server/hermes-work";
 import { hermesConfiguration, hermesHistory } from "@/server/hermes";
-import { openclawConfiguration } from "@/server/openclaw";
 import { buildTeam } from "@/server/team";
 import { getVaultIndexSafe } from "@/server/vault";
 import { agentEvents } from "@/server/ops-live";
@@ -30,16 +27,16 @@ const when = (d: Date) => d.toLocaleString("pt-BR", { timeZone: "America/Sao_Pau
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // Links antigos (ex.: /agentes/oracle) levam ao integrante canônico.
+  if (id === "tom") redirect("/agentes?historico=tom#historico");
   if (canonicalAgentId(id) !== id) redirect(`/agentes/${canonicalAgentId(id)}`);
   const [tokens, activity, daily, team] = await Promise.all([listAgentTokens(), recentActivity(300), agentActivityByDay(14)]).then(async ([t, a, d]) => [t, a, d, await buildTeam({ tokens: t, activity: a })] as const);
   const member = team.find((m) => m.id === id);
   if (!member) notFound();
 
   const mine = (name: string) => canonicalAgentId(name) === member.id;
-  const [tasks, idx, tomHistory, oracleHistory, events] = await Promise.all([
+  const [tasks, idx, oracleHistory, events] = await Promise.all([
     agentTasks(member.name).catch(() => []),
     member.path ? getVaultIndexSafe() : Promise.resolve(null),
-    member.director === "tom" ? listDispatches({ target: "openclaw" }) : Promise.resolve([]),
     member.director === "oracle" ? hermesHistory() : Promise.resolve([]),
     agentEvents(member.id).catch(() => []),
   ]);
@@ -125,7 +122,6 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </Card>
 
         <aside className="min-w-0 space-y-4">
-          {member.director === "tom" && <OpenclawIntegration config={openclawConfiguration()} initial={tomHistory.map((row) => toView(row))} />}
           {member.director === "oracle" && <HermesIntegration config={{...hermesConfiguration(),taskDispatchEnabled:await hermesWorkEnabled()}} initial={oracleHistory} />}
           {member.director === "easypanel" && <Card className="p-5 text-xs leading-relaxed text-muted">Pedidos pela Órbita ainda não estão conectados a este diretor. O acesso MCP funciona normalmente; o envio de pedidos segue o contrato do Hermes Oracle e entra numa etapa própria.</Card>}
 

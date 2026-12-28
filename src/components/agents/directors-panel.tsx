@@ -4,7 +4,6 @@ import * as React from "react";
 import { ArrowUpRight, ClipboardList, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { checkHermes } from "@/app/actions/hermes";
-import { refreshOpenclaw } from "@/app/actions/openclaw";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
@@ -17,9 +16,7 @@ import Link from "next/link";
 import { AgentAvatar } from "./agent-avatar";
 import type { DispatchView } from "@/server/dispatch";
 import type { HermesOperation, hermesConfiguration } from "@/server/hermes";
-import type { openclawConfiguration } from "@/server/openclaw";
 import { HermesIntegration } from "./hermes-integration";
-import { OpenclawIntegration } from "./openclaw-integration";
 
 export type { TeamMember };
 
@@ -53,7 +50,7 @@ function AgentCard({ member, action, now }: { member: TeamMember; action?: React
 
       <p className="mt-3 flex items-center gap-1.5 text-[12px] text-muted">
         <span aria-hidden className={cn("size-1.5 rounded-full", recent ? "bg-success" : seen ? "bg-faint" : "bg-surface-3")} />
-        {seen ? `Ativo ${seen}` : "Nenhuma atividade registrada"}
+        {seen ? `Última atividade ${seen}` : "Nenhuma atividade registrada"}
         {member.calls > 0 && <span className="ml-auto tabular-nums text-faint">{member.calls} chamadas{member.failures ? <span className="text-danger"> · {member.failures} falhas</span> : null}</span>}
       </p>
       <p className="mb-4 mt-1.5 truncate text-[12.5px] text-fg/80" title={member.lastMessage ?? undefined}>{member.lastMessage ?? <span className="text-faint">Nenhuma mensagem ainda</span>}</p>
@@ -67,17 +64,17 @@ function AgentCard({ member, action, now }: { member: TeamMember; action?: React
   );
 }
 
-export function DirectorsPanel({ members, tomConfig, oracleConfig, tomInitial, oracleInitial }: {
+export function DirectorsPanel({ members, oracleConfig, tomInitial, oracleInitial, legacyHistory=false }: {
   members: TeamMember[];
-  tomConfig: ReturnType<typeof openclawConfiguration>;
   oracleConfig: ReturnType<typeof hermesConfiguration>;
   tomInitial: DispatchView[];
   oracleInitial: HermesOperation[];
+  legacyHistory?:boolean;
 }) {
-  const [tom, setTom] = React.useState(tomInitial);
+  const tom = tomInitial;
   const [oracle, setOracle] = React.useState(oracleInitial);
   const [filter, setFilter] = React.useState<RequestGroup | "all">("all");
-  const [agent, setAgent] = React.useState("all");
+  const [agent, setAgent] = React.useState(legacyHistory ? "Tom" : "Hermes Oracle");
   const [pending, start] = React.useTransition();
   const [now] = React.useState(() => Date.now());
   const rows = directorRequests(tom, oracle);
@@ -87,11 +84,6 @@ export function DirectorsPanel({ members, tomConfig, oracleConfig, tomInitial, o
 
   // Para diretores, a última troca de pedidos conta como atividade e mensagem.
   const team = members.map((m) => {
-    if (m.director === "tom" && tom[0]) {
-      const last = tom[0];
-      const at = new Date(last.finishedAt ?? last.createdAt).toISOString();
-      return { ...m, lastSeen: !m.lastSeen || Date.parse(at) > Date.parse(m.lastSeen) ? at : m.lastSeen, lastMessage: last.summary ?? last.detail ?? m.lastMessage };
-    }
     if (m.director === "oracle" && oracle[0]) {
       const last = oracle[0];
       const at = new Date(last.checkedAt).toISOString();
@@ -115,8 +107,7 @@ export function DirectorsPanel({ members, tomConfig, oracleConfig, tomInitial, o
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {team.map((m) => (
             <AgentCard key={m.id} member={m} now={now} action={
-              m.director === "tom" ? <OpenclawIntegration variant="action" config={tomConfig} initial={tomInitial} history={tom} onHistoryChange={setTom} hideHistory />
-                : m.director === "oracle" ? <HermesIntegration variant="action" config={oracleConfig} initial={oracleInitial} history={oracle} onHistoryChange={setOracle} hideHistory />
+              m.director === "oracle" ? <HermesIntegration variant="action" config={oracleConfig} initial={oracleInitial} history={oracle} onHistoryChange={setOracle} hideHistory />
                   : undefined
             } />
           ))}
@@ -124,16 +115,16 @@ export function DirectorsPanel({ members, tomConfig, oracleConfig, tomInitial, o
       )}
     </div>
 
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden" id="historico">
       <div className="space-y-4 border-b border-border p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-semibold">Acompanhamento dos pedidos</h3><p className="mt-1 text-xs text-muted">Envio, retorno e evidência dos diretores.</p></div><div className="flex items-center gap-3"><Button size="sm" variant="ghost" disabled={pending} onClick={() => start(async () => { try { setTom(await refreshOpenclaw()); } catch { toast.error("Não foi possível atualizar os pedidos do Tom."); } })}><RefreshCw />Atualizar Tom</Button><label className="flex items-center gap-2 text-xs text-muted">Agente<Select aria-label="Filtrar pedidos por agente" value={agent} onChange={event => setAgent(event.target.value)} className="h-8 w-auto text-[13px]"><option value="all">Todos</option><option>Tom</option><option>Hermes Oracle</option></Select></label></div></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-semibold">Acompanhamento dos pedidos</h3><p className="mt-1 text-xs text-muted">Envio, retorno e evidência dos diretores.</p></div><div className="flex items-center gap-3"><label className="flex items-center gap-2 text-xs text-muted">Agente<Select aria-label="Filtrar pedidos por agente" value={agent} onChange={event => setAgent(event.target.value)} className="h-8 w-auto text-[13px]"><option value="all">Todos</option><option value="Tom">Tom / OpenClaw (legado)</option><option>Hermes Oracle</option></Select></label></div></div>
         <div role="group" aria-label="Estado dos pedidos" className="flex flex-wrap gap-2">{FILTERS.map(item => <button type="button" key={item.id} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)} className={pillClass(filter === item.id)}>{item.label}<span className="ml-2 tabular-nums">{item.id === "all" ? selected.length : selected.filter(row => row.group === item.id).length}</span></button>)}</div>
       </div>
       {!visible.length ? <EmptyState icon={<ClipboardList />} title="Nenhum pedido nesta visão" description="Os pedidos manuais e seus resultados aparecem aqui. Você pode trocar os filtros acima." /> : <ul className="divide-y divide-border px-5">{visible.map(row => {
         const url = row.evidence ? safeEvidenceUrl(row.evidence) : null;
-        return <li key={row.key} className="py-3.5"><details><summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm"><span className="rounded-lg bg-surface-2 px-2 py-1 text-xs font-medium">{row.agent}</span><span className="min-w-0 flex-1 basis-40 truncate font-medium">{row.title}</span><Chip color={row.group === "attention" ? "var(--warning)" : row.group === "completed" ? "var(--success)" : "var(--accent)"}>{row.status}</Chip>{row.silent && <Chip color="var(--warning)">Sem retorno</Chip>}<time className="text-[11px] text-faint" dateTime={row.createdAt}>{when(row.createdAt)}</time></summary><div className="mt-3 space-y-3 rounded-xl bg-surface-2/60 p-4"><p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{row.title}</p><p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-muted">{row.detail}</p>{row.evidence && <p className="break-all text-xs text-muted">Evidência: {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-accent underline">{row.evidence}</a> : row.evidence}</p>}<p className="text-[11px] text-faint">Última atualização: {when(row.updatedAt)} · São Paulo</p><p className="break-all font-mono text-[10px] text-faint">{row.id}</p>{row.agent === "Hermes Oracle" && <Button size="sm" disabled={!oracleReady || pending} onClick={() => start(async () => { try { const item = await checkHermes(row.id); setOracle(previous => previous.map(old => old.id === item.id ? item : old)); } catch { toast.error("Não foi possível consultar o resultado do Hermes Oracle."); } })}><RefreshCw />Consultar resultado</Button>}{row.group === "attention" && <p className="text-xs text-warning">Confira o resultado antes de considerar outro envio. Nenhum pedido é repetido automaticamente.</p>}</div></details></li>;
+        return <li key={row.key} className="py-3.5"><details><summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm"><span className="rounded-lg bg-surface-2 px-2 py-1 text-xs font-medium">{row.agent}</span><span className="min-w-0 flex-1 basis-40 truncate font-medium">{row.title}</span><Chip color={row.group === "attention" ? "var(--warning)" : row.group === "completed" ? "var(--success)" : "var(--accent)"}>{row.status}</Chip>{row.silent && <Chip color="var(--warning)">Sem retorno</Chip>}<time className="text-[11px] text-faint" dateTime={row.createdAt}>{when(row.createdAt)}</time></summary><div className="mt-3 space-y-3 rounded-xl bg-surface-2/60 p-4"><p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{row.title}</p><p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-muted">{row.detail}</p>{row.evidence && <p className="break-all text-xs text-muted">Evidência: {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-accent underline">{row.evidence}</a> : row.evidence}</p>}<p className="text-[11px] text-faint">Última atualização: {when(row.updatedAt)} · São Paulo</p><p className="break-all font-mono text-[10px] text-faint">{row.id}</p>{row.agent === "Hermes Oracle" && <Button size="sm" disabled={!oracleReady || pending} onClick={() => start(async () => { try { const item = await checkHermes(row.id); setOracle(previous => previous.map(old => old.id === item.id ? item : old)); } catch { toast.error("Não foi possível consultar o resultado do Hermes Oracle."); } })}><RefreshCw />Consultar resultado</Button>}{row.agent === "Hermes Oracle" && row.group === "attention" && <p className="text-xs text-warning">Confira o resultado antes de considerar outro envio. Nenhum pedido é repetido automaticamente.</p>}</div></details></li>;
       })}</ul>}
-      <p className="border-t border-border px-5 py-3 text-[11px] leading-relaxed text-faint">Fonte: últimos {tom.length} pedidos OpenClaw e {oracle.length} registros Hermes (inclui legado), até 30 por origem. Atualize os pedidos do Tom acima; pedidos Hermes em aberto atualizam a cada 5 segundos, até 12 consultas por pedido nesta tela; depois, use Consultar resultado. Legados têm consulta manual. Recebido não significa concluído.</p>
+      <p className="border-t border-border px-5 py-3 text-[11px] leading-relaxed text-faint">Fonte: últimos {tom.length} pedidos OpenClaw e {oracle.length} registros Hermes (inclui legado), até 30 por origem. Histórico OpenClaw somente leitura, sem novos envios. Pedidos Hermes em aberto atualizam a cada 5 segundos, até 12 consultas por pedido nesta tela; depois, use Consultar resultado. Legados têm consulta manual. Recebido não significa concluído.</p>
     </Card>
   </section>;
 }

@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { agentTokens, tasks, type Task } from "@/db/schema";
+import { isLegacyTom } from "@/lib/team";
 import { OWNER_NAME } from "@/lib/task-assignee";
 
 /**
@@ -17,7 +18,7 @@ const NOTES_LIMIT = 64_000;
 
 export type ClaimOutcome =
   | { ok: true; id: string; title: string; already: boolean }
-  | { ok: false; reason: "nao_encontrada" | "concluida" | "ocupada" | "nao_e_sua"; holder?: string | null; since?: Date | null };
+  | { ok: false; reason: "nao_encontrada" | "concluida" | "ocupada" | "nao_e_sua" | "aposentado"; holder?: string | null; since?: Date | null };
 
 const entry = (who: string, what: string, note?: string) => `\n\n---\n${who} · ${new Date().toISOString()} · ${what}${note ? `\n${note}` : ""}`;
 
@@ -27,6 +28,7 @@ const openCompany = (id: string) => and(eq(tasks.id, id), companyScope);
 
 export async function claimTask(id: string, who: string, note?: string): Promise<ClaimOutcome> {
   const taskId = uuid.parse(id);
+  if (isLegacyTom(who)) return {ok:false,reason:"aposentado"};
   const db = await getDb();
   const block = entry(who, "assumiu", note);
   const [row] = await db
@@ -76,6 +78,7 @@ export function claimMessage(r: ClaimOutcome, action: "assumir" | "liberar") {
     case "nao_encontrada": return "Tarefa não encontrada entre as tarefas internas da Empresa.";
     case "concluida": return "A tarefa já foi concluída.";
     case "ocupada": return `Tarefa já assumida por ${r.holder}${r.since ? ` desde ${r.since.toISOString()}` : ""}. Escolha outra na fila_empresa ou combine com o responsável.`;
+    case "aposentado": return "Tom/OpenClaw aposentado. Escolha um agente ativo.";
     case "nao_e_sua": return "Só quem assumiu a tarefa pode liberá-la.";
   }
 }
@@ -164,5 +167,5 @@ export async function assigneeOptions(): Promise<string[]> {
     db.selectDistinct({ name: tasks.assignee }).from(tasks).where(sql`${tasks.assignee} is not null`),
   ]);
   const names = new Set([OWNER_NAME, ...agents.map((a) => a.name), ...used.map((u) => u.name!)]);
-  return [...names].sort((a, b) => (a === OWNER_NAME ? -1 : b === OWNER_NAME ? 1 : a.localeCompare(b, "pt-BR")));
+  return [...names].filter(name=>!isLegacyTom(name)).sort((a, b) => (a === OWNER_NAME ? -1 : b === OWNER_NAME ? 1 : a.localeCompare(b, "pt-BR")));
 }

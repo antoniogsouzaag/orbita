@@ -16,6 +16,7 @@ it("MCP usa grant autenticado tarefas/admin, não o nome; atribuição fora do b
  const closedSender=await createAgentToken("Closed sender",["tarefas"]);
  const closed=await rpc(closedSender,"tools/call",{name:"encaminhar_trabalho_hermes",arguments:{title:"Disabled MCP",brief:"No reservation",acceptance:"No writes"}});
  expect(closed.result.isError).toBe(true);
+ expect(closed.result.structuredContent.erro).toBe("gate_disabled");
  expect(await (await getDb()).select().from(dispatches)).toEqual([]);
  const noControl=await rpc(closedSender,"tools/call",{name:"configurar_encaminhamento_hermes",arguments:{enabled:true}});
  expect(noControl.result?.isError ?? !!noControl.error).toBe(true);
@@ -31,6 +32,12 @@ it("MCP usa grant autenticado tarefas/admin, não o nome; atribuição fora do b
  expect(JSON.stringify(denied)).toMatch(/not found|error/i);
  await (await getDb()).insert(settings).values({key:"hermes-task-dispatch",value:{enabled:true}}).onConflictDoUpdate({target:settings.key,set:{value:{enabled:true}}}); vi.stubEnv("HERMES_DISPATCH_ENABLED", "true"); vi.stubEnv("HERMES_WEBHOOK_URL", "https://hermes.example/webhooks/orbita-hermes"); vi.stubEnv("HERMES_WEBHOOK_SECRET", "test");
  vi.stubGlobal("fetch", vi.fn(async (_url, init) => { const body = JSON.parse(init.body); return Response.json({ request_id: body.request_id, action: body.action, status: "accepted" }, { status: 202 }); }));
+ const beforeProbe = await (await getDb()).select().from(dispatches);
+ const readiness = await rpc(sender,"tools/call",{name:"estado_encaminhamento_hermes",arguments:{}});
+ expect(readiness.result.structuredContent).toMatchObject({gateEnabled:true,receiver:"incompatible",ready:false});
+ expect(await (await getDb()).select().from(dispatches)).toEqual(beforeProbe);
+ const deniedProbe = await rpc(restricted,"tools/call",{name:"estado_encaminhamento_hermes",arguments:{}});
+ expect(deniedProbe.result?.isError ?? !!deniedProbe.error).toBe(true);
  const sent = await rpc(sender, "tools/call", { name: "encaminhar_trabalho_hermes", arguments: { title: "Analisar genericamente", brief: "Investigue sem shell direto", acceptance: "Testes reais" } });
  expect(sent.result?.structuredContent).toMatchObject({ action: "task.dispatch", status: "accepted" });
  const operation = sent.result.structuredContent;

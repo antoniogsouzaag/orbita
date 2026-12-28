@@ -113,3 +113,7 @@ Prova independente assinada a partir deste computador: diagnostics.read retornou
 `status_agentes` consulta até três despachos Hermes pendentes por chamada, informa IDs de tarefa/despacho e evidências, e mantém explícita a indisponibilidade do receptor. Conclusão continua exigindo o recibo nativo correlacionado e tarefa em done. A lista geral de pedidos para Antonio exclui tarefas delegadas pela ORBE, atribuídas a outros agentes e já respondidas; a lista específica do agente continua mostrando seu trabalho.
 
 Validação automatizada cobre envio task.dispatch, preservação do contexto, reutilização da tarefa, retry sem segundo envio, gate fechado, modo leitura e distinção entre execução delegada e decisão do proprietário. Esses testes não substituem a verificação real do runtime nem dos efeitos nos monitores.
+
+
+## Prontidão e escopos
+Agentes com tarefas/admin usam `estado_encaminhamento_hermes` (gate, bloqueio pelo operador e resposta autenticada de diagnostics.read). Não executa trabalho. Se o catálogo local não mostrar a ferramenta, redescubra tools/list no runtime. Não ampliar para admin para originar tarefa; somente o executor Hermes Oracle requer identidade/admin no readback. O proprietário pode testar e ativar explicitamente em Agentes → Conexão, com a mesma verificação do MCP admin. Análise e execução são ações distintas.

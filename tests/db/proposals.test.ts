@@ -4,16 +4,16 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db";
 import { tasks } from "@/db/schema";
 import { createAgentToken } from "@/server/agents";
-import { proposalSource, saveProposalReply } from "@/server/proposals";
+import { proposalSource, saveProposalReply, replyAgents } from "@/server/proposals";
 import { ANSWERED_TAG, awaitsOwner, latestReplyAt } from "@/lib/proposals";
 
 const { githubInbox } = vi.hoisted(() => ({ githubInbox: vi.fn() }));
 vi.mock("@/server/github-inbox", () => ({ githubInbox, githubProposalBody: vi.fn(async () => "Corpo da proposta") }));
 const item = { kind: "proposta" as const, stage: "decision" as const, repo: "barberias", number: 94, title: "Política de mídia", url: "https://github.com/aglabs-core/barberias/issues/94", updatedAt: "2026-10-24T12:00:00Z", author: "agente" };
-const input = () => ({ source: { kind: "github" as const, repo: "barberias", number: 94 }, requestId: randomUUID(), message: "Pode continuar com a revisão e registrar a evidência.", agent: "tom" });
+const input = () => ({ source: { kind: "github" as const, repo: "barberias", number: 94 }, requestId: randomUUID(), message: "Pode continuar com a revisão e registrar a evidência.", agent: "hermes-easypanel" });
 
 describe("respostas de propostas e continuidade", () => {
-  beforeAll(async () => { await createAgentToken("Tom", ["tarefas"]); await createAgentToken("Somente status", ["status"]); });
+  beforeAll(async () => { await createAgentToken("Hermes EasyPanel", ["tarefas"]); await createAgentToken("Tom", ["tarefas"]); await createAgentToken("Somente status", ["status"]); });
   beforeEach(async () => { const db = await getDb(); await db.delete(tasks); githubInbox.mockResolvedValue({ error: null, stale: false, org: "aglabs-core", items: [item] }); });
 
   it("cria uma tarefa empresarial por origem, mantém histórico e deduplica reenvios", async () => {
@@ -24,7 +24,7 @@ describe("respostas de propostas e continuidade", () => {
     let rows = await db.select().from(tasks);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: result.id, scope: "empresa", status: "todo" });
-    expect(rows[0].tags).toContain("agente:tom");
+    expect(rows[0].tags).toContain("agente:hermes-easypanel");
     expect(rows[0].notes?.match(/Resposta de Antonio/g)).toHaveLength(1);
     expect(rows[0].notes).toContain(item.url);
     expect(awaitsOwner(item, rows)).toBe(false);
@@ -67,23 +67,25 @@ describe("respostas de propostas e continuidade", () => {
 
   it("pedido local preserva detalhes e vínculos e fica atribuído ao agente para continuidade", async () => {
     const db = await getDb();
-    const [task] = await db.insert(tasks).values({ title: "Escolher abordagem", notes: "Contexto original", scope: "empresa", priority: 3, tags: ["agente:tom", "barberias"] }).returning();
+    const [task] = await db.insert(tasks).values({ title: "Escolher abordagem", notes: "Contexto original", scope: "empresa", priority: 3, tags: ["agente:hermes-easypanel", "barberias"] }).returning();
     const result = await saveProposalReply({ ...input(), source: { kind: "task", id: task.id } });
     expect(result.id).toBe(task.id);
     const [saved] = await db.select().from(tasks).where(eq(tasks.id, task.id));
     expect(saved.notes).toContain("Contexto original");
     expect(saved.notes).toContain("Pode continuar");
     expect(saved.priority).toBe(3);
-    expect(saved.tags).toEqual(["barberias", "agente:tom", ANSWERED_TAG]);
+    expect(saved.tags).toEqual(["barberias", "agente:hermes-easypanel", ANSWERED_TAG]);
   });
 
   it("recusa tarefa pessoal, tarefa sem agente, agente sem acesso e GitHub indisponível", async () => {
     const db = await getDb();
-    for (const task of [{ title: "Pessoal", scope: "pessoal" as const, tags: ["agente:tom"] }, { title: "Empresa", scope: "empresa" as const, tags: [] }]) {
+    for (const task of [{ title: "Pessoal", scope: "pessoal" as const, tags: ["agente:hermes-easypanel"] }, { title: "Empresa", scope: "empresa" as const, tags: [] }]) {
       const [row] = await db.insert(tasks).values(task).returning();
       await expect(saveProposalReply({ ...input(), source: { kind: "task", id: row.id } })).rejects.toThrow("Proposta não encontrada");
       expect(await proposalSource({ kind: "task", id: row.id })).toBeNull();
     }
+    expect((await replyAgents()).map(a=>a.id)).not.toContain("tom");
+    await expect(saveProposalReply({...input(),agent:"tom"})).rejects.toThrow("acesso ativo");
     await expect(saveProposalReply({ ...input(), agent: "somente-status" })).rejects.toThrow("acesso ativo");
     await expect(saveProposalReply({ ...input(), source: { kind: "github", repo: "outro", number: 94 } })).rejects.toThrow("Proposta não encontrada");
     githubInbox.mockResolvedValue({ error: "indisponível", items: [item] });

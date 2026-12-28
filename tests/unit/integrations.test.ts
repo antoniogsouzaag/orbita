@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/db", () => ({ getDb: vi.fn(async () => ({ execute: vi.fn(async () => []) })) }));
+vi.mock("@/db", () => ({ getDb: vi.fn(async () => ({ execute: vi.fn(async () => []), select:()=>({from:()=>({where:async()=>[]})}) })) }));
 vi.mock("@/server/calendar", () => ({ listCalendars: vi.fn(async () => []) }));
 vi.mock("@/server/crm", () => ({ crmConfigured: vi.fn(() => false), crmOverview: vi.fn(async () => ({ configured: false })) }));
 vi.mock("@/server/github-inbox", () => ({ githubInboxConfig: vi.fn(() => ({ configured: false, credential: null, org: "aglabs-core", warning: "Cobertura limitada" })), githubInbox: vi.fn() }));
@@ -50,15 +50,19 @@ describe("diagnóstico das integrações", () => {
     expect(rows.find(row => row.id === "database")).toMatchObject({ state: "warning" });
     expect(JSON.stringify(rows)).not.toContain("private-url-with-secret");
   });
-  it("declara Hermes configurado sem despachar comandos nem alegar execução", async () => {
+  it("consulta prontidão Hermes sem alegar execução", async () => {
     vi.stubEnv("HERMES_DISPATCH_ENABLED", "true");
     vi.stubEnv("HERMES_WEBHOOK_URL", "https://private.example/webhooks/orbita-hermes");
     vi.stubEnv("HERMES_WEBHOOK_SECRET", "never-expose-hermes-secret");
-    const request = vi.fn();
+    const request = vi.fn(async (_url, init) => {
+      const body=JSON.parse(init.body);
+      expect(body.action).toBe("diagnostics.read");
+      return Response.json({request_id:body.request_id,action:body.action,status:"accepted",task_dispatch_ready:true},{status:202});
+    });
     vi.stubGlobal("fetch", request);
     const rows = await checkIntegrationHealth();
-    expect(rows.find(row => row.id === "hermes")).toMatchObject({ state: "configured", checkedAt: null, href: "/agentes" });
-    expect(request).not.toHaveBeenCalled();
+    expect(rows.find(row => row.id === "hermes")).toMatchObject({ state: "warning", href: "/agentes", detail:expect.stringContaining("Encaminhamento: desativado") });
+    expect(request).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(rows)).not.toContain("never-expose-hermes-secret");
     expect(JSON.stringify(rows)).not.toContain("private.example");
   });

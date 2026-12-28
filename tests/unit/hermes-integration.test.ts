@@ -19,9 +19,9 @@ it("generic gate disables only work, not maintenance or analysis",async()=>{
  expect([...host.querySelectorAll("button")].find(b=>b.textContent==="Executar manutenção")!.disabled).toBe(false);
  expect(executeWork).not.toHaveBeenCalled();
 });
-it("card do diretor oferece um único canal e informa quando é apenas análise",async()=>{
+it("card do diretor distingue análise e conexão",async()=>{
  await act(async()=>mounted.render(React.createElement(HermesIntegration,{config:{...config,taskDispatchEnabled:false},initial:[],variant:"action"})));
- expect([...host.querySelectorAll("button")].map(b=>b.textContent)).toEqual(["Mensagem"]);
+ expect([...host.querySelectorAll("button")].map(b=>b.textContent)).toEqual(["Análise","Conexão"]);
  await act(async()=>host.querySelector("button")!.click());
  expect(host.querySelectorAll("textarea")).toHaveLength(1);
  expect(host.textContent).toContain("Somente análise");
@@ -83,7 +83,7 @@ it("não duplica análise quando o formulário é submetido duas vezes antes do 
  let resolve!: (value: Awaited<ReturnType<typeof sendHermes>>) => void;
  vi.mocked(sendHermes).mockImplementation(()=>new Promise(done=>{resolve=done;}));
  await act(async()=>mounted.render(React.createElement(HermesIntegration,{config,initial:[]})));
- await act(async()=>[...host.querySelectorAll("button")].find(b=>b.textContent==="Acionar Hermes")!.click());
+ await act(async()=>[...host.querySelectorAll("button")].find(b=>b.textContent==="Análise")!.click());
  const text=host.querySelector("textarea")!;
  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(text,"Analisar");text.dispatchEvent(new Event("input",{bubbles:true}));});
  await act(async()=>{const form=host.querySelector("form")!;form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));});
@@ -93,7 +93,7 @@ it("não duplica análise quando o formulário é submetido duas vezes antes do 
 it("aciona análise manual sem prazo nem lembrete e mostra pedido e retorno como texto",async()=>{
  vi.mocked(sendHermes).mockResolvedValue({id:"request",action:"agent.analyze",status:"completed",createdAt:new Date().toISOString(),checkedAt:new Date().toISOString(),detail:"Concluído",text:"Analisar operação",responseText:"<script>retorno</script>",agentExecution:true});
  await act(async()=>mounted.render(React.createElement(HermesIntegration,{config,initial:[]})));
- const trigger=[...host.querySelectorAll("button")].find(b=>b.textContent==="Acionar Hermes");expect(trigger).toBeDefined();
+ const trigger=[...host.querySelectorAll("button")].find(b=>b.textContent==="Análise");expect(trigger).toBeDefined();
  await act(async()=>trigger!.click());
  expect(host.textContent).toContain("sem mudanças em produção ou clientes");
  expect(host.querySelector('input[type="datetime-local"]')).toBeNull();

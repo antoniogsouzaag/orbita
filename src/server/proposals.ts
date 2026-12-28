@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { agentTokens, tasks } from "@/db/schema";
 import { ANSWERED_TAG, githubRepoPattern, githubSourceTag, replyText, type ProposalSource } from "@/lib/proposals";
-import { agentSlug } from "@/lib/team";
+import { agentSlug, isLegacyTom } from "@/lib/team";
 import { githubInbox, githubProposalBody } from "./github-inbox";
 
 export const proposalReplySchema = z.object({
@@ -17,7 +17,7 @@ export const proposalReplySchema = z.object({
 export async function replyAgents() {
   const db = await getDb();
   const rows = await db.select({ name: agentTokens.name, scopes: agentTokens.scopes }).from(agentTokens).where(eq(agentTokens.revoked, false));
-  return [...new Map(rows.filter(row => row.scopes.includes("admin") || row.scopes.includes("tarefas")).map(row => [agentSlug(row.name), { id: agentSlug(row.name), name: row.name }])).values()];
+  return [...new Map(rows.filter(row => !isLegacyTom(row.name) && (row.scopes.includes("admin") || row.scopes.includes("tarefas"))).map(row => [agentSlug(row.name), { id: agentSlug(row.name), name: row.name }])).values()];
 }
 
 export async function proposalTasks() {

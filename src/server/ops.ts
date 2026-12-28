@@ -2,6 +2,7 @@ import "server-only";
 import { errorRouteIndex, routeSummary, type ErrorRoute } from "@/lib/n8n-routing";
 import { z } from "zod";
 import { firstUrl, firstWikiTarget, parseTables, plainText, type MdTable } from "@/lib/md-tables";
+import { parseAgentRegistry } from "@/lib/agent-registry";
 import { normalize } from "@/lib/text";
 import { getVaultIndexSafe, type VaultNote } from "@/server/vault";
 
@@ -43,25 +44,15 @@ export async function monitorTargets(): Promise<MonitorTarget[] | null> {
 export type Agent = { name: string; emoji: string; area: string; role: string; status: string; path: string | null };
 
 export async function agents(): Promise<Agent[]> {
-  const note = await noteByName("Registro de Agentes");
-  if (!note) return [];
-  const idx = (await getVaultIndexSafe())!; // já carregado por noteByName
-  const t = parseTables(note.body).find((x) => col(x, "agente") >= 0);
-  if (!t) return [];
-  const [a, ar, f, s] = [col(t, "agente"), col(t, "area"), col(t, "funcao"), col(t, "status")];
-  return t.rows.map((r) => {
-    const target = firstWikiTarget(r[a] ?? "");
-    const text = plainText(r[a] ?? "");
-    const emoji = /\p{Extended_Pictographic}/u.exec(text)?.[0] ?? "🤖";
-    return {
-      name: text.replace(/\p{Extended_Pictographic}|️/gu, "").replace(/^Agente\s*-\s*/, "").trim(),
-      emoji,
-      area: plainText(r[ar] ?? ""),
-      role: plainText(r[f] ?? ""),
-      status: plainText(r[s] ?? ""),
-      path: target ? idx.resolve(target) : null,
-    };
-  });
+ const idx = await getVaultIndexSafe();
+ const path = idx?.resolve("Registro de Agentes");
+ const note = path ? idx?.notes.get(path) : null;
+ if (!idx || !note) return [];
+ return parseAgentRegistry(note.body, target => {
+   const resolved = idx.resolve(target);
+   const ficha = resolved ? idx.notes.get(resolved) : null;
+   return { path: resolved ?? null, status: String(ficha?.frontmatter.status ?? "") };
+ });
 }
 
 export type Vps = { name: string; path: string; provider: string; identifier: string; panel: string; summary: string; capacity: { k: string; v: string }[] };
