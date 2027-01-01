@@ -1,4 +1,4 @@
-export type MdTable = { headings: string[]; headers: string[]; rows: string[][] };
+export type MdTable = { headings: string[]; introductions: string[]; headers: string[]; rows: string[][] };
 
 /** Divide uma linha de tabela respeitando "\|" (usado em wikilinks com apelido). */
 export function splitRow(line: string): string[] {
@@ -23,17 +23,17 @@ export function splitRow(line: string): string[] {
 export function parseTables(md: string): MdTable[] {
   const lines = md.split(/\r?\n/);
   const out: MdTable[] = [];
-  const stack: { level: number; text: string }[] = [];
+  const stack: { level: number; text: string; introduction: string[]; tableSeen: boolean }[] = [];
   let inCode = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/^```/.test(line.trim())) inCode = !inCode;
+    if (/^```/.test(line.trim())) { inCode = !inCode; continue; }
     if (inCode) continue;
     const h = /^(#{1,6})\s+(.*)$/.exec(line);
     if (h) {
       const level = h[1].length;
       while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
-      stack.push({ level, text: h[2].trim() });
+      stack.push({ level, text: h[2].trim(), introduction: [], tableSeen: false });
       continue;
     }
     if (line.trim().startsWith("|") && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] ?? "")) {
@@ -45,8 +45,12 @@ export function parseTables(md: string): MdTable[] {
         i++;
       }
       i--;
-      out.push({ headings: stack.map((s) => s.text), headers, rows });
+      for (const section of stack) section.tableSeen = true;
+      out.push({ headings: stack.map((s) => s.text), introductions: stack.map((s) => s.introduction.join("\n")), headers, rows });
+      continue;
     }
+    const section = stack.at(-1);
+    if (section && !section.tableSeen) section.introduction.push(line);
   }
   return out;
 }

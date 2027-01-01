@@ -93,7 +93,17 @@ export async function appRegistry(): Promise<AppRepo[]> {
   });
 }
 
-export type DocumentedAutomation = { name: string; id: string | null; ids: string[]; description: string; schedule: string; where: string };
+export type DocumentedAutomation = { name: string; id: string | null; ids: string[]; description: string; schedule: string; where: string; section: string; documentationStatus: "documented" | "disabled" | "historical" };
+
+/** Só marca histórico por indicação explícita da seção; a agenda não prova execução. */
+function historicalAutomationSection(t: MdTable) {
+  return t.headings.some((heading, index) => {
+    const title = normalize(plainText(heading));
+    const introduction = normalize(plainText(t.introductions[index] ?? "").replace(/\s+/g, " "));
+    return /\b(?:historicos?|historicas?|legados?|legadas?|arquivados?|arquivadas?)\b/.test(title)
+      || /\b(?:agendas|rotinas) desta secao\b[^.]{0,160}\b(?:nao estao em execucao|referencias legadas|desativadas)\b/.test(introduction);
+  });
+}
 
 async function readDocumentedAutomations(): Promise<DocumentedAutomation[] | null> {
   const note = await noteByName("Automações Ativas");
@@ -105,16 +115,21 @@ async function readDocumentedAutomations(): Promise<DocumentedAutomation[] | nul
     if (n < 0) continue;
     recognized = true;
     const [i, fn, ex, onde] = [col(t, "id"), col(t, "funcao"), col(t, "execucao"), col(t, "onde")];
+    const historical = historicalAutomationSection(t);
+    const section = t.headings.slice(t.headings.length > 1 ? 1 : 0).map(plainText).join(" › ");
     const where = t.headings.find((h) => /n8n|claude|codex|aplica|clientes/i.test(h)) ?? t.headings.at(-1) ?? "";
     for (const r of t.rows) {
       const ids = i >= 0 ? [...new Set((r[i] ?? "").replace(/`/g, "").split(/[,;\n]|<br\s*\/?>/i).map(id => id.trim()).filter(id => /^[a-zA-Z0-9_-]+$/.test(id)))] : [];
+      const schedule = ex >= 0 ? plainText(r[ex] ?? "") : "";
       out.push({
         name: plainText(r[n] ?? ""),
         id: ids[0] ?? null,
         ids,
         description: fn >= 0 ? plainText(r[fn] ?? "") : "",
-        schedule: ex >= 0 ? plainText(r[ex] ?? "") : "",
+        schedule,
         where: onde >= 0 ? plainText(r[onde] ?? "") : plainText(where),
+        section,
+        documentationStatus: historical ? "historical" : /^(?:desativad[oa]s?|inativ[oa]s?|pausad[oa]s?)\b/.test(normalize(schedule)) ? "disabled" : "documented",
       });
     }
   }
@@ -208,7 +223,7 @@ function n8nError(error: unknown) {
 
 /** IDs só têm significado dentro de um runtime; colisão não comprova documentação. */
 function documentedWorkflow(docs: DocumentedAutomation[], inst: N8nInstance, id: string) {
-  const candidates = docs.filter(doc => doc.ids.includes(id));
+  const candidates = docs.filter(doc => doc.documentationStatus !== "historical" && doc.ids.includes(id));
   const hostname = new URL(inst.url).hostname.toLowerCase();
   const runtime = /vps[\s-]*(\d+)/i.exec(inst.name)?.[1];
   return candidates.find(doc => {

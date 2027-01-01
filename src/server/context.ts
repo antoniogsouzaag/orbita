@@ -54,8 +54,21 @@ export function contextToMarkdown(c: Awaited<ReturnType<typeof buildContext>>): 
   for (const v of c.vps) lines.push(`- **${v.name}** (${v.provider}${v.identifier ? `, \`${v.identifier}\`` : ""}) — ${v.summary} · ficha: \`${v.path}\``);
   lines.push(``, `## Aplicações (${c.apps.length})`, ``, `| Repositório | Branch | Verificação | Portão |`, `|---|---|---|---|`);
   for (const a of c.apps) lines.push(`| ${a.repo} | ${a.branch} | \`${a.check}\` | ${a.gate} |`);
-  lines.push(``, `## Automações documentadas (${c.automations.length})`, ``);
-  for (const a of c.automations) lines.push(`- **${a.name}**${a.ids.length ? ` (\`${a.ids.join(", ")}\`)` : ""} — ${a.description}${a.schedule ? ` · ${a.schedule}` : ""} · ${a.where}`);
+  const automationGroups = [
+    { status: "documented", title: "Automações documentadas", scheduleLabel: "" },
+    { status: "disabled", title: "Automações desativadas no vault", scheduleLabel: "Configuração anterior: " },
+    { status: "historical", title: "Referências históricas de automações (não em execução)", scheduleLabel: "Agenda anterior: " },
+  ] as const;
+  for (const group of automationGroups) {
+    const entries = c.automations.filter((a) => a.documentationStatus === group.status);
+    if (group.status !== "documented" && !entries.length) continue;
+    lines.push(``, `## ${group.title} (${entries.length})`, ``);
+    if (group.status === "documented") lines.push("Inventário do vault: configuração e agenda não comprovam execução atual.", "");
+    for (const a of entries) {
+      const section = a.section && a.section !== a.where ? ` · seção: ${a.section}` : "";
+      lines.push(`- **${a.name}**${a.ids.length ? ` (\`${a.ids.join(", ")}\`)` : ""} — ${a.description}${a.schedule ? ` · ${group.scheduleLabel}${a.schedule}` : ""} · ${a.where}${section}`);
+    }
+  }
   if (c.monitoring) {
     lines.push(``, `## Monitoramento (${c.monitoring.length} endereços)`, ``);
     for (const m of c.monitoring) {
